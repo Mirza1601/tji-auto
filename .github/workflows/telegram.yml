@@ -16,13 +16,13 @@ permissions:
   contents: write
 
 concurrency:
-  group: tji-telegram-worker
+  group: ${{ inputs.verify_only && 'tji-telegram-verification' || 'tji-telegram-worker' }}
   cancel-in-progress: false
 
 jobs:
   telegram:
     if: github.ref == 'refs/heads/main' && (vars.TJI_CLOUD_ENABLED == 'true' || inputs.verify_only)
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.verify_only && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4

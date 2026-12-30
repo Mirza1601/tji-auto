@@ -60,9 +60,9 @@ class Store:
         self.sha = record["sha"]
         self.files = restore(base64.b64decode(record["content"]), key, base)
 
-    def commit(self, force=False):
+    def commit(self):
         files = snapshot(self.base)
-        if not force and self.files == files:
+        if self.files == files:
             return
         body = {"branch": BRANCH, "sha": self.sha, "message": "Checkpoint encrypted TJI state",
                 "content": base64.b64encode(encrypt(files, self.key)).decode()}
@@ -83,7 +83,6 @@ def run(base, store, token, verify):
             raise RuntimeError("Expected a Telegram bot without a webhook")
         if not bot.state.get("daily") or not os.getenv("TINYURL_API_KEY"):
             raise RuntimeError("Check daily settings and credentials")
-        store.commit(force=True)
         print("Verified Telegram access, daily settings and encrypted storage. No messages sent.")
         return
 

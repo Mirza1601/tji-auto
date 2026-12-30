@@ -50,7 +50,7 @@ class ActionTests(unittest.TestCase):
         store = Mock()
         run(self.base, store, "test", True)
         self.assertEqual([c.args[1] for c in telegram.call_args_list], ["getMe", "getWebhookInfo"])
-        store.commit.assert_called_once_with(force=True)
+        store.commit.assert_not_called()
 
     @patch("messaging.telegram_actions.datetime")
     @patch("messaging.telegram_bot.build", return_value="TJI")
