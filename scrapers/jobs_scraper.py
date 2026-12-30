@@ -638,7 +638,7 @@ def scrape_linkedin_jobs() -> List[Dict]:
                         'title': title,
                         'company': company,
                         'url': url,
-                        'posting_date_text': posting_date_text,
+                        'posting_date_text': posting_text(card, posting_date_text),
                         'is_promoted': is_promoted
                     }
 
@@ -803,6 +803,7 @@ def scrape_naukri_jobs() -> List[Dict]:
 
                     # Create job entry
                     job = {
+                        'posting_date_text': posting_text(card),
                         'title': title,
                         'company': company,
                         'url': url
@@ -957,6 +958,7 @@ def scrape_indeed_jobs() -> List[Dict]:
 
                     # Create job entry
                     job = {
+                        'posting_date_text': posting_text(card),
                         'title': title,
                         'company': company,
                         'url': url
@@ -1125,58 +1127,12 @@ def filter_by_experience(jobs: List[Dict]) -> List[Dict]:
 
     return filtered
 
+from processors.dates import posted_recently, posting_text
+
+
 def filter_by_date(jobs: List[Dict], hours: int = 24) -> List[Dict]:
-    """
-    Filter jobs to only include those posted within the specified time window.
-    Focuses on POSTING DATE, not job duration or start date.
+    return [item for item in jobs if posted_recently(item.get("posting_date_text"), hours)]
 
-    Args:
-        jobs: List of job dictionaries
-        hours: Maximum age in hours (default: 24 for strict 24-hour filtering)
-
-    Returns:
-        Filtered list of recent jobs
-    """
-    filtered = []
-    date_filtered_count = 0
-    promoted_count = 0
-    no_date_count = 0
-
-    for job in jobs:
-        title = job.get('title', '')
-        posting_date_text = job.get('posting_date_text', '')
-        is_promoted = job.get('is_promoted', False)
-
-        # Always keep promoted jobs (they're usually recent and relevant)
-        if is_promoted:
-            filtered.append(job)
-            promoted_count += 1
-            logging.debug(f"✅ KEEPING '{title}' - PROMOTED job (no date filtering)")
-            continue
-
-        # Apply date filtering for non-promoted jobs
-        if posting_date_text:
-            is_recent = is_recent_job_posting(posting_date_text)
-            if is_recent:
-                filtered.append(job)
-                date_filtered_count += 1
-                logging.debug(f"✅ KEEPING '{title}' - posted {posting_date_text} (within {hours} hours)")
-            else:
-                logging.debug(f"❌ FILTERED OUT '{title}' - posted {posting_date_text} (outside {hours}-hour window)")
-        else:
-            # No posting date found - keep it (LinkedIn URL already filters for 24h)
-            filtered.append(job)
-            no_date_count += 1
-            logging.debug(f"✅ KEEPING '{title}' - no posting date found (LinkedIn pre-filtered)")
-
-    # Log filtering statistics
-    logging.info(f"Date filter results ({hours}h window): {len(filtered)}/{len(jobs)} jobs are recent")
-    logging.info(f"  Within {hours}h window: {date_filtered_count} jobs")
-    logging.info(f"  Promoted jobs (kept): {promoted_count} jobs")
-    logging.info(f"  No date info (kept): {no_date_count} jobs")
-    logging.info(f"  Excluded old postings: {len(jobs) - len(filtered)} jobs")
-
-    return filtered
 
 def remove_duplicates(jobs: List[Dict]) -> List[Dict]:
     """

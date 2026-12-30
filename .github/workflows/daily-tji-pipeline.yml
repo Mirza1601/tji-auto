@@ -1,7 +1,7 @@
 name: Daily TJI Tech Digest Pipeline
 
 on:
-  # Schedule daily execution at 2:30 PM UTC (14:30)
+  # 05:00 IST Monday through Saturday
   schedule:
     - cron: '30 23 * * 0-5' 
   
@@ -27,6 +27,8 @@ env:
   PYTHONPATH: ${{ github.workspace }}
   TJI_ENVIRONMENT: github_actions
 
+concurrency: daily-tji-digest
+
 jobs:
   tji-pipeline:
     runs-on: ubuntu-latest
@@ -39,7 +41,7 @@ jobs:
     - name: 🐍 Set up Python
       uses: actions/setup-python@v4
       with:
-        python-version: '3.9'
+        python-version: '3.11'
         cache: 'pip'
         
     - name:  Install Dependencies
@@ -64,13 +66,14 @@ jobs:
         done
 
     - name:  Restore Persistent Data
-      uses: actions/cache@v3
+      id: restore
+      uses: actions/cache/restore@v4
       with:
         path: |
           data/*_history.json
           data/seen_*.json
           data/tinyurl_run_counter.json
-        key: tji-persistent-data-v6-${{ github.run_number }}
+        key: tji-persistent-data-v6-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: |
           tji-persistent-data-v6-
 
@@ -80,33 +83,8 @@ jobs:
         echo " Preparing data directory..."
         mkdir -p data
         
-        # Create empty persistent files if they don't exist
-        touch data/tech_news_history.json
-        touch data/upskill_articles_history.json
-        touch data/seen_internships.json
-        touch data/seen_jobs.json
-        touch data/tinyurl_run_counter.json
-        
-        # Initialize empty JSON files if they're empty
-        for file in data/tech_news_history.json data/upskill_articles_history.json; do
-          if [ ! -s "$file" ]; then
-            echo "[]" > "$file"
-          fi
-        done
-        
-        for file in data/seen_internships.json data/seen_jobs.json; do
-          if [ ! -s "$file" ]; then
-            echo "[]" > "$file"
-          fi
-        done
-        
-        if [ ! -s "data/tinyurl_run_counter.json" ]; then
-          echo '{"run_number": 1}' > "data/tinyurl_run_counter.json"
-        fi
-        
-        echo " Data directory initialized"
-        ls -la data/
-        
+        python processors/freshness.py prepare
+
     - name:  Tech News Scraper
       id: tech_news
       continue-on-error: true
@@ -167,9 +145,11 @@ jobs:
           echo "status=partial" >> $GITHUB_OUTPUT
         fi
         
+    - name: Reject repeated selections
+      run: python processors/freshness.py check
+
     - name:  Daily Digest Aggregator
       id: aggregator
-      continue-on-error: true
       run: |
         echo " Running Daily Digest Aggregator..."
         cd processors
@@ -179,12 +159,11 @@ jobs:
           echo "status=success" >> $GITHUB_OUTPUT
         else
           echo "❌ Aggregation failed - no output file"
-          echo "status=failed" >> $GITHUB_OUTPUT
+          exit 1
         fi
         
     - name:  TinyURL Shortener
       id: shortener
-      continue-on-error: true
       run: |
         echo " Running TinyURL Shortener..."
         cd processors
@@ -193,13 +172,12 @@ jobs:
           echo "✅ URL shortening completed successfully"
           echo "status=success" >> $GITHUB_OUTPUT
         else
-          echo "⚠️ URL shortening failed, using original digest"
-          echo "status=partial" >> $GITHUB_OUTPUT
+          echo "⚠️ No shortened digest, stopping delivery"
+          exit 1
         fi
         
     - name:  Message Drafter
       id: drafter
-      continue-on-error: true
       run: |
         echo " Running Message Drafter..."
         cd processors
@@ -209,16 +187,19 @@ jobs:
           echo "status=success" >> $GITHUB_OUTPUT
         else
           echo "❌ Message drafting failed"
-          echo "status=failed" >> $GITHUB_OUTPUT
+          exit 1
         fi
         
     - name:  WhatsApp Sender
       id: whatsapp
-      continue-on-error: true
+      env:
+        TJI_ALLOW_SEND: ${{ vars.TJI_ALLOW_SEND }}
       run: |
         echo " Sending WhatsApp Message..."
         cd messaging
         python twillo.py
+        cd ..
+        python processors/freshness.py record
         echo "status=success" >> $GITHUB_OUTPUT
         
     - name:  Pipeline Summary
@@ -283,14 +264,14 @@ jobs:
         retention-days: 7
         
     - name:  Cache Persistent Data
-      uses: actions/cache/save@v3
-      if: always()
+      uses: actions/cache/save@v4
+      if: always() && steps.restore.outcome == 'success' && steps.whatsapp.outcome == 'success'
       with:
         path: |
           data/*_history.json
           data/seen_*.json
           data/tinyurl_run_counter.json
-        key: tji-persistent-data-v2-${{ github.run_number }}
+        key: tji-persistent-data-v6-${{ github.run_id }}-${{ github.run_attempt }}
 
     - name:  Workflow Completion Notification
       if: always()

@@ -1,22 +1,24 @@
-from twilio.rest import Client
+"""Explicitly enabled outbound WhatsApp delivery."""
 import json
 import os
-# Step 1: Load JSON message
-with open("../data/tji_daily_message.json", "r") as f:
-    data = json.load(f)
-    message_body = data["drafted_message"]
+from pathlib import Path
 
-# Step 2: Twilio credentials (replace with your actual values)
-account_sid = os.getenv("TWILIO_ACCOUNT_SID")
-auth_token = os.getenv("TWILIO_AUTH_TOKEN")
-client = Client(account_sid, auth_token)
+from twilio.rest import Client
 
-# Step 3: Send WhatsApp message
-message = client.messages.create(
-    from_="whatsapp:+14155238886",  # Twilio sandbox number
-    to="whatsapp:+916005529862",    # Your verified WhatsApp number
-    body=message_body
-)
 
-print(f"Message sent! SID: {message.sid}")
+def address(name):
+    return "whatsapp:" + os.environ[name].removeprefix("whatsapp:")
 
+
+def main():
+    if os.getenv("TJI_ALLOW_SEND") != "true":
+        raise SystemExit("Outbound sending disabled. Set TJI_ALLOW_SEND=true to approve.")
+    path = Path(__file__).resolve().parents[1] / "data/tji_daily_message.json"
+    body = json.loads(path.read_text("utf8"))["drafted_message"]
+    Client(os.environ["TWILIO_ACCOUNT_SID"], os.environ["TWILIO_AUTH_TOKEN"]).messages.create(
+        from_=address("TWILIO_SANDBOX_NUMBER"), to=address("YOUR_VERIFIED_NUMBER"), body=body
+    )
+
+
+if __name__ == "__main__":
+    main()

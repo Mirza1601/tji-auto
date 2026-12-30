@@ -551,6 +551,7 @@ def scrape_internshala() -> List[Dict]:
 
                 # Create simplified internship entry
                 internship = {
+                    'posting_date_text': posting_date_text,
                     'title': title,
                     'company': company,
                     'url': url
@@ -853,6 +854,7 @@ def scrape_linkedin() -> List[Dict]:
 
                 # Create simplified internship entry
                 internship = {
+                    'posting_date_text': posting_text(card, posting_date_text),
                     'title': title,
                     'company': company,
                     'url': url
@@ -942,6 +944,7 @@ def scrape_letsintern() -> List[Dict]:
 
                 # Create simplified internship entry
                 internship = {
+                    'posting_date_text': posting_text(card),
                     'title': title,
                     'company': company,
                     'url': url
@@ -1006,6 +1009,7 @@ def scrape_simplify() -> List[Dict]:
 
                 # Create simplified internship entry
                 internship = {
+                    'posting_date_text': posting_text(row),
                     'title': title,
                     'company': company,
                     'url': url
@@ -1024,20 +1028,12 @@ def scrape_simplify() -> List[Dict]:
 
     return internships
 
-def filter_by_date(internships: List[Dict], hours: int = 24) -> List[Dict]:
-    """
-    Skip date filtering for simplified format (assume all are recent).
+from processors.dates import posted_recently, posting_text
 
-    Args:
-        internships: List of internship dictionaries
-        hours: Maximum age in hours (default: 24) - ignored in simplified format
 
-    Returns:
-        All internships (no date filtering applied)
-    """
-    # Since we don't have posting dates in simplified format, return all internships
-    logging.info(f"Date filter: {len(internships)}/{len(internships)} internships (date filtering skipped in simplified format)")
-    return internships
+def filter_by_date(internships: List[Dict], hours: int = 48) -> List[Dict]:
+    return [item for item in internships if posted_recently(item.get("posting_date_text"), hours)]
+
 
 def filter_by_branch(internships: List[Dict]) -> List[Dict]:
     """

@@ -27,6 +27,8 @@ except ImportError:
     GROQ_API_KEY = os.getenv("GROQ_API_KEY")
     MAX_RETRIES = 3
 
+from processors.freshness import keys as article_keys
+
 # Configuration
 REQUEST_DELAY = 1  # seconds between requests
 
@@ -382,24 +384,9 @@ def extract_date_from_article(article_element, url: str = None) -> Optional[date
     return None
 
 def is_recent_7days(pub_date: Optional[datetime.datetime]) -> bool:
-    """
-    Check if article was published within the last 7 days.
-    Uses 7-day window for educational content discovery.
+    from processors.dates import recent
+    return recent(pub_date, 168)
 
-    Args:
-        pub_date: Publication date
-
-    Returns:
-        True if within 7 days or date unknown (lenient), False otherwise
-    """
-    if pub_date is None:
-        # Be lenient with missing dates for educational content
-        return True
-
-    now = datetime.datetime.now()
-    seven_days_ago = now - datetime.timedelta(days=7)
-
-    return pub_date >= seven_days_ago
 
 def scrape_dev_to() -> List[Dict]:
     """
@@ -1043,6 +1030,15 @@ def filter_previously_selected(articles):
             logging.info("No history found, all articles are new")
             return articles
 
+        # Also normalize history written by earlier versions.
+        seen = set()
+        for key in history:
+            kind, _, value = key.partition(":")
+            if kind == "url":
+                seen.update(article_keys({"url": value}, True))
+            elif kind == "title":
+                seen.add("title:" + " ".join(value.casefold().split()))
+
         filtered_articles = []
         filtered_count = 0
 
@@ -1051,7 +1047,8 @@ def filter_previously_selected(articles):
             url_key = f"url:{article['url'].lower().strip()}"
 
             # Check if either title or URL has been seen before
-            if title_key in history or url_key in history:
+            if (title_key in history or url_key in history or
+                    seen.intersection(article_keys(article, True))):
                 filtered_count += 1
                 logging.debug(f"Filtered duplicate upskill article: {article['title'][:50]}...")
             else:

@@ -298,28 +298,14 @@ def _is_recent_48hours(article_date):
         bool: True if the article is from the last 48 hours, False otherwise
     """
     if article_date is None:
-        # Reject articles with no date - strict filtering
         return False
+    age = datetime.datetime.now(datetime.timezone.utc) - article_date.astimezone()
+    return datetime.timedelta() <= age <= datetime.timedelta(hours=48)
 
-    # Make sure we're comparing naive datetimes
-    if article_date.tzinfo is not None:
-        article_date = article_date.replace(tzinfo=None)
 
-    # Strict 48-hour filtering from current execution time
-    now = datetime.datetime.now()
-    cutoff_time = now - datetime.timedelta(hours=48)
-
-    # Article must be published within the last 48 hours
-    is_recent = article_date >= cutoff_time
-
-    if not is_recent:
-        logging.debug(f"Article filtered out - published {article_date}, cutoff {cutoff_time}")
-
-    return is_recent
-
-# Duplicate prevention system
 HISTORY_FILE = "../data/tech_news_history.json"
-HISTORY_DAYS = 30  # Keep 30 days of history
+HISTORY_DAYS = 30
+
 
 def load_article_history():
     """
