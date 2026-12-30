@@ -1,6 +1,6 @@
 # WhatsApp on demand
 
-This branch runs on your computer. It does not require GitHub Actions, TinyURL or the outbound Twilio sender. Keep scheduled sends disabled (leave TJI_ALLOW_SEND unset). Incoming WhatsApp text requests a reply. The same day's requests return the same digest. Only the configured sender and destination are accepted, with Twilio signature validation.
+Send any text to the existing Twilio WhatsApp Sandbox from your verified phone. The service acknowledges the request and starts all four scrapers for the previous calendar day in India, captured when the text arrives. It runs selection, aggregation, TinyURL and message drafting, then uses the same Twilio account and number to send the result. No scheduled refresh runs in this service. Leave TJI_ALLOW_SEND unset for the separate daily workflow.
 
 1. Use Python 3.11 or newer. From the repository root in PowerShell run
 
@@ -13,10 +13,12 @@ This branch runs on your computer. It does not require GitHub Actions, TinyURL o
 3. Create a private .env in the repository root using these names. Keep tokens out of Git. Use the auth token of the Twilio account receiving messages. Use full international numbers with a leading plus. The URL must match Twilio exactly, without a trailing slash or query string.
 
    ```dotenv
+   TWILIO_ACCOUNT_SID=
    TWILIO_AUTH_TOKEN=
    YOUR_VERIFIED_NUMBER=
    TWILIO_SANDBOX_NUMBER=
    TWILIO_WEBHOOK_URL=https://your-host.example/whatsapp
+   TINYURL_API_KEY=
    GROQ_API_KEY=
    ```
 
@@ -28,7 +30,7 @@ This branch runs on your computer. It does not require GitHub Actions, TinyURL o
 
 5. In Twilio WhatsApp Sandbox settings set **When a message comes in** to the same public URL using POST. Save it and join the sandbox from your configured phone. Send any text such as TJI. Twilio account messaging rates may apply. No test message is sent by setup.
 
-The first preparation may take several minutes. The service checks for a new IST date every minute, retries empty runs after 15 minutes and returns a readiness notice until a current digest exists. It uses original links and a local formatter. Private cache and selection history live in .ondemand/. History tracks prepared editions, not proof of receipt. If no sources succeed, check source availability and Groq configuration. Run one instance per checkout.
+Processing may take several minutes. This rebuilds yesterday from listings still visible now, so it may differ from an earlier edition. Relative publication times are estimates. Missing categories are omitted. No fresh results or a processing failure produces a status message. The 30-day repeat filter applies to subsequent requests too. The worker ignores duplicate Twilio message IDs in memory and accepts one run at a time. Run one instance per checkout. Temporary files and history live in .ondemand/. Twilio acceptance does not guarantee delivery.
 
 Offline verification
 

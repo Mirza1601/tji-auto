@@ -409,17 +409,17 @@ def scrape_linkedin_jobs() -> List[Dict]:
     # Multiple search URLs to capture entry-level jobs (ALL with STRICT 24-hour filter)
     search_urls = [
         # Entry-level computer science jobs (24-hour filter)
-        "https://www.linkedin.com/jobs/search/?distance=25&f_E=2&f_TPR=r86400&geoId=105556991&keywords=computer%20science%20entry%20level&origin=JOB_SEARCH_PAGE_JOB_FILTER",
+        "https://www.linkedin.com/jobs/search/?distance=25&f_E=2&f_TPR=r172800&geoId=105556991&keywords=computer%20science%20entry%20level&origin=JOB_SEARCH_PAGE_JOB_FILTER",
         # Entry-level software engineer jobs (24-hour filter)
-        "https://www.linkedin.com/jobs/search/?distance=25&f_E=2&f_TPR=r86400&geoId=105556991&keywords=software%20engineer%20junior&origin=JOB_SEARCH_PAGE_JOB_FILTER",
+        "https://www.linkedin.com/jobs/search/?distance=25&f_E=2&f_TPR=r172800&geoId=105556991&keywords=software%20engineer%20junior&origin=JOB_SEARCH_PAGE_JOB_FILTER",
         # Fresh graduate positions (24-hour filter)
-        "https://www.linkedin.com/jobs/search/?distance=25&f_E=2&f_TPR=r86400&geoId=105556991&keywords=fresh%20graduate%20engineer&origin=JOB_SEARCH_PAGE_JOB_FILTER",
+        "https://www.linkedin.com/jobs/search/?distance=25&f_E=2&f_TPR=r172800&geoId=105556991&keywords=fresh%20graduate%20engineer&origin=JOB_SEARCH_PAGE_JOB_FILTER",
         # Associate developer positions (24-hour filter)
-        "https://www.linkedin.com/jobs/search/?distance=25&f_E=2&f_TPR=r86400&geoId=105556991&keywords=associate%20developer&origin=JOB_SEARCH_PAGE_JOB_FILTER",
+        "https://www.linkedin.com/jobs/search/?distance=25&f_E=2&f_TPR=r172800&geoId=105556991&keywords=associate%20developer&origin=JOB_SEARCH_PAGE_JOB_FILTER",
         # Junior developer positions (24-hour filter)
-        "https://www.linkedin.com/jobs/search/?distance=25&f_E=2&f_TPR=r86400&geoId=105556991&keywords=junior%20developer&origin=JOB_SEARCH_PAGE_JOB_FILTER",
+        "https://www.linkedin.com/jobs/search/?distance=25&f_E=2&f_TPR=r172800&geoId=105556991&keywords=junior%20developer&origin=JOB_SEARCH_PAGE_JOB_FILTER",
         # Entry-level full stack positions (24-hour filter)
-        "https://www.linkedin.com/jobs/search/?distance=25&f_E=2&f_TPR=r86400&geoId=105556991&keywords=entry%20level%20full%20stack&origin=JOB_SEARCH_PAGE_JOB_FILTER"
+        "https://www.linkedin.com/jobs/search/?distance=25&f_E=2&f_TPR=r172800&geoId=105556991&keywords=entry%20level%20full%20stack&origin=JOB_SEARCH_PAGE_JOB_FILTER"
     ]
 
     logging.info("Scraping LinkedIn with COMPREHENSIVE multi-search strategy...")
@@ -616,23 +616,7 @@ def scrape_linkedin_jobs() -> List[Dict]:
                                 logging.debug(f"Search {search_index + 1} - 📅 POSTING DATE found for '{title}': '{text_clean}'")
                                 break
 
-                    # Apply STRICT 24-hour filtering based on posting date ONLY
-                    if not is_promoted:  # Only filter non-promoted jobs
-                        if posting_date_text:
-                            is_recent = is_recent_job_posting(posting_date_text)
-                            if is_recent:
-                                logging.debug(f"Search {search_index + 1} - ✅ KEEPING '{title}' - posted {posting_date_text} (within 24 hours)")
-                            else:
-                                logging.debug(f"Search {search_index + 1} - ❌ FILTERED OUT '{title}' - posted {posting_date_text} (outside 24-hour window)")
-                                continue
-                        else:
-                            # No posting date found - be STRICT and exclude (unless LinkedIn URL already filters for 24h)
-                            # Since LinkedIn URL has f_TPR=r86400 (24h filter), we can be lenient here
-                            logging.debug(f"Search {search_index + 1} - ✅ KEEPING '{title}' - no posting date found (LinkedIn URL pre-filtered for 24h)")
-                    else:
-                        # Keep promoted jobs (they're usually recent and relevant)
-                        logging.debug(f"Search {search_index + 1} - ✅ KEEPING '{title}' - PROMOTED card (no date filtering needed)")
-
+                    # Apply the date window once in filter_by_date, including promoted jobs.
                     # Create simplified job entry
                     job = {
                         'title': title,

@@ -513,7 +513,7 @@ def scrape_internshala() -> List[Dict]:
 
                 # Apply STRICT 48-hour filtering based on posting date ONLY
                 if posting_date_text:
-                    is_recent = is_recent_posting(posting_date_text)
+                    is_recent = posted_recently(posting_date_text, 48)
                     if is_recent:
                         logging.debug(f"✅ KEEPING '{title}' - posted {posting_date_text} (within 48 hours)")
                     else:
@@ -638,14 +638,14 @@ def parse_linkedin_posting_date(date_text: str) -> datetime.datetime:
 def scrape_linkedin() -> List[Dict]:
     """
     Scrape internship postings from LinkedIn Jobs with LENIENT date filtering.
-    LinkedIn URL already filters for last 24 hours (f_TPR=r86400), so we skip additional date filtering.
+    Request two days of listings and check the publication date before selection.
     Returns simplified format with only title, company, and url for recent internships.
 
     Returns:
         List of internship dictionaries with simplified format (pre-filtered by LinkedIn's 24h filter)
     """
     internships = []
-    search_url = "https://www.linkedin.com/jobs/search/?currentJobId=4234163468&distance=25&f_E=1&f_TPR=r86400&geoId=105556991&keywords=computer%20science&origin=JOB_SEARCH_PAGE_JOB_FILTER"
+    search_url = "https://www.linkedin.com/jobs/search/?currentJobId=4234163468&distance=25&f_E=1&f_TPR=r172800&geoId=105556991&keywords=computer%20science&origin=JOB_SEARCH_PAGE_JOB_FILTER"
 
     logging.info("Scraping LinkedIn with LENIENT filtering (URL pre-filtered for 24h)...")
 
@@ -756,7 +756,7 @@ def scrape_linkedin() -> List[Dict]:
                 logging.debug(f"✅ Card {card_index + 1} title extracted: '{title}'")
 
                 # Extract posting date for debugging - but don't use for filtering
-                # LinkedIn URL already filters for last 24 hours (f_TPR=r86400)
+                # Check the requested window in filter_by_date
                 posting_date_text = ""
                 is_promoted = False
 

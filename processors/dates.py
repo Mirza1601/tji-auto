@@ -1,4 +1,5 @@
 """Use IST for newsletter days and elapsed time for publication windows."""
+import os
 import re
 from datetime import datetime, timedelta, timezone
 
@@ -10,6 +11,8 @@ def recent(value, hours, now=None):
         return False
     if value.tzinfo is None:
         value = value.astimezone()  # Scrapers use local time for relative dates.
+    if day := os.getenv("TJI_EDITION_DATE"):
+        return value.astimezone(IST).date().isoformat() == day
     age = (now or datetime.now(timezone.utc)) - value
     return timedelta() <= age <= timedelta(hours=hours)
 
@@ -17,6 +20,8 @@ def recent(value, hours, now=None):
 def posting_text(card, fallback=""):
     stamp = card.select_one("time")
     if stamp:
+        if os.getenv("TJI_EDITION_DATE") and stamp.get("datetime"):
+            return stamp["datetime"]
         label = stamp.get_text(" ", strip=True)
         if re.fullmatch(r"\d+\s*(?:minutes?|hours?|days?) ago", label, re.I):
             return label
@@ -28,7 +33,7 @@ def posted_recently(label, hours, now=None):
     now = now or datetime.now(IST)
     text = (label or "").lower().strip().removeprefix("posted ").strip()
     if text in {"just now", "today", "few hours ago"}:
-        return True
+        return recent(now, hours, now)
     if text == "yesterday":
         text = "1 day ago"
     match = re.fullmatch(r"(\d+)\s*(second|minute|hour|day|week)s? ago", text)

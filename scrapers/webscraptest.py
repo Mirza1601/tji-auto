@@ -299,6 +299,9 @@ def _is_recent_48hours(article_date):
     """
     if article_date is None:
         return False
+    if target := os.getenv("TJI_EDITION_DATE"):
+        ist = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+        return article_date.astimezone(ist).date().isoformat() == target
     age = datetime.datetime.now(datetime.timezone.utc) - article_date.astimezone()
     return datetime.timedelta() <= age <= datetime.timedelta(hours=48)
 
