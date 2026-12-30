@@ -82,8 +82,8 @@ class EditionTests(unittest.TestCase):
                 self.assertEqual(edition(), body)
                 self.assertEqual(post.call_count, 4)
                 for alias in ALIASES.values():
-                    self.assertIn("https://tinyurl.com/" + alias + "-tji-654", body)
-                headers = ["*#TJI 654*", "*TECH NEWS:*", "*INTERNSHIP UPDATE:*",
+                    self.assertIn("https://tinyurl.com/" + alias + "-tji-910", body)
+                headers = ["*#TJI 910*", "*TECH NEWS:*", "*INTERNSHIP UPDATE:*",
                            "*PLACEMENT UPDATE:*", "*PRO TIP:*", "*UPSKILL:*"]
                 positions = [body.index(h) for h in headers]
                 self.assertEqual(positions, sorted(positions))
@@ -109,7 +109,7 @@ class AutomaticEditionTests(unittest.TestCase):
             body = generate(day, base, fallback)
             fallback.assert_called_once()
             self.assertIn("https://example.org/internships", body)
-            self.assertIn("upskill_articles", body.split("*PRO TIP:*")[1].split("*UPSKILL:*")[0])
+            self.assertNotIn("upskill_articles", body.split("*PRO TIP:*")[1].split("*UPSKILL:*")[0])
             choose.reset_mock()
             self.assertEqual(body, generate(day, base, fallback))
             choose.assert_not_called()
@@ -168,3 +168,32 @@ class DateCommandTests(unittest.TestCase):
         job["datePosted"] = "2026-12-25T19:00:00Z"
         get.side_effect = [index, page()]
         self.assertIsNone(archive_fallback("2026-12-25")("internships", set()))
+
+
+class GeneralTipTests(unittest.TestCase):
+    def test_same_tip_independent_of_content_and_distinct_for_a_month(self):
+        from processors.telegram_edition import ALIASES, pro_tip, render
+        import os
+        self.assertEqual(len({pro_tip(n) for n in range(911, 943)}), 32)
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, TINYURL_API_KEY=""):
+            for label in ("FirstEmployer", "SecondEmployer"):
+                content = {k:dict(company=label, skills=[label], title=label,
+                                  url="https://example.org/"+k) for k in ALIASES}
+                body = render("2026-12-31", content, Path(root))
+                tip = body.split("*PRO TIP:*")[1].split("*UPSKILL:*")[0].strip()
+                self.assertEqual(tip, pro_tip(911))
+                self.assertNotIn(label, tip)
+
+    @patch("processors.telegram_edition.shorten")
+    def test_cached_legacy_links_are_replaced(self, shorten):
+        import os
+        from processors.telegram_edition import ALIASES, save, render
+        shorten.side_effect = lambda url, alias, token: "https://tinyurl.com/" + alias
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, TINYURL_API_KEY="test"):
+            content = {k:dict(title=k, url="https://example.org/"+k) for k in ALIASES}
+            save(Path(root)/"2026-12-31.links.json", {
+                content[k]["url"]:f"https://tinyurl.com/{alias}-tji-655" for k, alias in ALIASES.items()})
+            body = render("2026-12-31", content, Path(root))
+            self.assertTrue(body.startswith("*#TJI 911*"))
+            self.assertEqual(body.count("-tji-911"), 4)
+            self.assertNotIn("-tji-655", body)

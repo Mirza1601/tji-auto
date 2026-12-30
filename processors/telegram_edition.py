@@ -10,17 +10,48 @@ ALIASES = {"tech_news": "tech-news", "internships": "internship",
            "jobs": "placement-update", "upskill_articles": "upskill"}
 
 
-def pro_tip(content, number):
-    job, internship = content["jobs"], content["internships"]
-    skills = job.get("skills") or internship.get("skills") or []
-    if skills:
-        focus = skills[number % len(skills)]
-        employer = job.get("company") if job.get("skills") else internship.get("company")
-        return (f"Before applying to {employer}, build a small demo using {focus}. "
-                "Document one failure case and show how you tested the fix. Link the demo in your application.")
-    title = content["upskill_articles"]["title"]
-    return (f'After reading "{title}", close the article and explain one idea from memory. '
-            "Then reopen the article and check what you missed.")
+BASE_DAY = date(2026, 12, 31)
+BASE_NUMBER = 911
+
+# Stable across reruns, independent of daily listings and article titles.
+TIPS = (
+    "Before starting a big task, write down what a finished result looks like. Then pick one step you can complete in the next 15 minutes.",
+    "After learning something new, close your notes and explain it in plain language. Revisit the first point where you get stuck.",
+    "Before debugging, write down what you expected and what actually happened. Find the smallest input that shows the difference.",
+    "Keep a weekly record of what you built, what changed and how you measured it. Use those details when updating your resume.",
+    "When you ask for feedback, point to one decision you are unsure about. A focused question makes it easier to get useful suggestions.",
+    "Pick one important task before checking your inbox. Set aside a quiet block of time to give it your full attention.",
+    "When comparing two solutions, test both on the same example. Include one awkward case that could change your decision.",
+    "At the end of a study session, write three questions about the material. Try answering them tomorrow before opening your notes.",
+    "Before sharing a project, follow its setup instructions from a clean folder. Add any missing steps while they are fresh in your mind.",
+    "Practice describing a challenge in three parts. Explain the problem, the decision you made and what happened next.",
+    "If a task keeps slipping, make the first step concrete. Replace a vague reminder like 'work on project' with 'draft the opening paragraph'.",
+    "When reading unfamiliar code, trace one example from input to output. Sketch where the data changes along the way.",
+    "Before a meeting, write the one question you need answered. At the end, confirm who will take the next step.",
+    "Try solving a familiar problem a second way. Explain when each approach would be easier to maintain.",
+    "Keep a short list of mistakes you have fixed. Include what tipped you off so you can recognize the pattern next time.",
+    "Set a time limit for research. When it ends, write what you know and choose the smallest experiment that could resolve the remaining uncertainty.",
+    "Read a draft aloud before sharing it. Split any sentence that makes you stop to work out what it means.",
+    "When estimating a task, include time for checking your work. Compare the estimate with the actual time and adjust your next plan.",
+    "Before adding a feature, describe one real situation where it would help. Use that situation as your first test.",
+    "Review your calendar at the start of the week. Reserve time for one long-term goal before smaller commitments fill the gaps.",
+    "When asking someone for help, share the goal, what you tried and the exact point where you got stuck.",
+    "Practice explaining your work to someone outside your field. Replace each unfamiliar term with a concrete example.",
+    "Before switching tasks, leave a short note with your next step and any open questions. It will be easier to pick up where you left off.",
+    "Choose one skill to practice this week. Make a small example today and improve it at the end of the week to see what changed.",
+    "When a solution works, test what happens with empty input, repeated values and unusually large inputs.",
+    "Turn a recurring task into a checklist. After using it twice, remove any steps that add no value.",
+    "To prepare for an interview, record a one-minute answer to a common question. Listen for places where a specific example would help.",
+    "Before relying on a claim, trace it to the original source. Check the date and whether the evidence applies to your situation.",
+    "When reviewing a change, first describe its purpose in one sentence. Then check whether each part contributes to that purpose.",
+    "If a project feels stalled, show a rough version to one person. Ask which part they would use first and why.",
+    "After completing a tutorial, change one requirement and rebuild that part without following the instructions.",
+    "At the end of the day, write down one thing you finished and the first action for tomorrow. Start there in the morning.",
+)
+
+
+def pro_tip(number):
+    return TIPS[(number - BASE_NUMBER) % len(TIPS)]
 
 
 def clean_url(url):
@@ -57,7 +88,7 @@ def shorten(url, alias, token):
 
 def edition_number(day):
     """Keep the edition tied to its IST calendar date across retries and restarts."""
-    return 654 + (date.fromisoformat(day) - date(2026, 12, 30)).days
+    return BASE_NUMBER + (date.fromisoformat(day) - BASE_DAY).days
 
 
 def render(day, content, base):
@@ -72,11 +103,15 @@ def render(day, content, base):
         ("jobs", "PLACEMENT UPDATE", "Apply now at:"),
         ("upskill_articles", "UPSKILL", "")]:
         if category == "upskill_articles":
-            sections.append("*PRO TIP:*\n\n" + pro_tip(content, number))
+            sections.append("*PRO TIP:*\n\n" + pro_tip(number))
         item = content.get(category)
         header = "*" + heading + ":*\n\n"
         url = clean_url(item["url"])
         alias = f"{ALIASES[category]}-tji-{number}"
+        # Never display a numbered alias left over from an earlier numbering scheme.
+        prefix = f"https://tinyurl.com/{ALIASES[category]}-tji-"
+        if links.get(url, "").startswith(prefix) and links[url] != "https://tinyurl.com/" + alias:
+            del links[url]
         if token and url not in links:
             try:
                 links[url] = shorten(url, alias, token)

@@ -35,7 +35,7 @@ class DailyEditionTests(unittest.TestCase):
             now = start + timedelta(days=offset)
             self.command(now, 1+2*offset)
             body = self.send.call_args.args[1]
-            self.assertTrue(body.startswith(f"*#TJI {654 + offset}*"))
+            self.assertTrue(body.startswith(f"*#TJI {910 + offset}*"))
             day = (now.date() - timedelta(days=1)).isoformat()
             self.assertEqual(body.count("https://example.org/" + day + "/"), 4)
             for title in ("TECH NEWS", "INTERNSHIP UPDATE", "PLACEMENT UPDATE", "PRO TIP", "UPSKILL"):
@@ -46,8 +46,9 @@ class DailyEditionTests(unittest.TestCase):
         self.assertEqual(choose.call_count, 120)
 
     def test_number_stable_across_gaps_and_leap_day(self):
-        self.assertEqual(edition_number("2026-12-25"), 649)
-        self.assertEqual(edition_number("2027-01-01"), 656)
+        self.assertEqual(edition_number("2026-12-25"), 905)
+        self.assertEqual(edition_number("2026-12-31"), 911)
+        self.assertEqual(edition_number("2027-01-01"), 912)
         self.assertEqual(edition_number("2028-03-01") - edition_number("2028-02-28"), 2)
 
     @patch("messaging.telegram_bot.Bot.load_settings")

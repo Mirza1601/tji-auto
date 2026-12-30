@@ -16,9 +16,9 @@ No Twilio, inbound web server or tunnel is needed. This is a local trial. Pairin
 
 ## Automatic editions
 
-The first /tji request looks up yesterday in India. The worker reads dated news and educational RSS entries and Hyderabad job and internship listings in parallel. The board date is when Hirastra added the listing. The original scrapers retry missing categories, with alternative candidates checked against 30 days of delivery history. Missing categories cause a status reply and can be retried. Only a full four-source selection goes into the editions folder. Repeat requests use that edition. Numbering counts calendar days from 654 on 30 December 2026.
+The first /tji request looks up yesterday in India. The worker reads dated news and educational RSS entries and Hyderabad job and internship listings in parallel. The board date is when Hirastra added the listing. The original scrapers retry missing categories, with alternative candidates checked against 30 days of delivery history. Missing categories cause a status reply and can be retried. Only a full four-source selection goes into the editions folder. Repeat requests use that edition. Numbering counts calendar days from 911 on 31 December 2026 (the content date in IST).
 
-The pro tip uses skills from the listing or an exercise based on the tutorial. Summaries come from RSS descriptions and job skills. Groq is optional for the backup scrapers.
+Each edition picks a general pro tip from a 32-day rotation, independent of the articles, employers and job skills. Summaries come from RSS descriptions and job skills. Groq is optional for the backup scrapers.
 
 The bot reads TINYURL_API_KEY from .env on each command. Each selected destination can create one public link. If a requested alias is taken, the bot requests an assigned alias. Successful mappings are saved for retries. When the API is unavailable it preserves the destination and retries shortening on the next request.
 
