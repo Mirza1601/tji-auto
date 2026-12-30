@@ -4,43 +4,23 @@ import json
 import os
 from urllib.parse import urlsplit
 
-from bs4 import BeautifulSoup
 import requests
-
-from processors.freshness import keys
 
 ALIASES = {"tech_news": "tech-news", "internships": "internship",
            "jobs": "placement-update", "upskill_articles": "upskill"}
-TIPS = [
-    "Before you fix a bug, write the smallest test that reproduces it. Run it before and after the change so you know exactly what the fix covers.",
-    "When a feature feels too large, write down one input and its expected output. Build that path first, then add one edge case at a time.",
-    "Turn a project into an interview story. Describe the problem, one trade-off you made and how you measured the result.",
-    "When reviewing a pull request, trace one real input through the changed code. Check what happens if the input is empty or a service times out.",
-    "Before optimizing a slow program, record its runtime on a fixed input. Change one thing and repeat the measurement.",
-    "For each job application, choose one requirement and link to a project that demonstrates it. Point the reviewer to the exact feature you built.",
-    "After finishing a tutorial, close it and rebuild one small feature from memory. Note where you got stuck and review just those steps."
-]
 
 
-def internship(day, history):
-    response = requests.get("https://hirastra.com/internships-in-hyderabad", timeout=15)
-    response.raise_for_status()
-    for row in BeautifulSoup(response.content, "html.parser").select("li.row"):
-        stamp, title, company, place = [row.select_one(s) for s in
-            ("time[datetime]", "h2", ".row__company", ".row__place")]
-        if not all((stamp, title, company, place)) or stamp["datetime"] != day:
-            continue
-        if "Hyderabad" not in place.get_text() or "intern" not in title.get_text().lower():
-            continue
-        for link in row.select('a[href^="https://"]'):
-            host = urlsplit(link["href"]).hostname
-            if not host or host in {"wa.me", "api.whatsapp.com"}:
-                continue
-            item = dict(title=title.get_text(strip=True), company=company.get_text(strip=True),
-                        url=link["href"], location="Hyderabad")
-            if not keys(item, False).intersection(history):
-                return item
-            break
+def pro_tip(content, number):
+    job, internship = content["jobs"], content["internships"]
+    skills = job.get("skills") or internship.get("skills") or []
+    if skills:
+        focus = skills[number % len(skills)]
+        employer = job.get("company") if job.get("skills") else internship.get("company")
+        return (f"Before applying to {employer}, build a small demo using {focus}. "
+                "Document one failure case and show how you tested the fix. Link the demo in your application.")
+    title = content["upskill_articles"]["title"]
+    return (f"After reading ?{title}?, close the article and reproduce one example from memory. "
+            "Change the inputs and write a test for the result you expect.")
 
 
 def clean_url(url):
@@ -60,10 +40,17 @@ def shorten(url, alias, token):
     response = requests.post("https://api.tinyurl.com/create", timeout=20,
         headers={"Authorization": "Bearer " + token},
         json={"url": url, "domain": "tinyurl.com", "alias": alias})
+    if response.status_code in (409, 422) and "alias" in response.text.lower():
+        # A public alias may already belong to a different account.
+        response = requests.post("https://api.tinyurl.com/create", timeout=20,
+            headers={"Authorization": "Bearer " + token},
+            json={"url": url, "domain": "tinyurl.com"})
+        alias = None
     response.raise_for_status()
     data = response.json()["data"]
     short = data["tiny_url"]
-    if short != "https://tinyurl.com/" + alias or data.get("url", url) != url:
+    if (not short.startswith("https://tinyurl.com/") or
+            (alias and short != "https://tinyurl.com/" + alias) or data.get("url", url) != url):
         raise ValueError("Unexpected TinyURL mapping")
     return short
 
@@ -80,12 +67,9 @@ def render(day, content, base):
         ("jobs", "PLACEMENT UPDATE", "Apply now at:"),
         ("upskill_articles", "UPSKILL", "")]:
         if category == "upskill_articles":
-            sections.append("*PRO TIP:*\n\n" + TIPS[number % len(TIPS)])
+            sections.append("*PRO TIP:*\n\n" + pro_tip(content, number))
         item = content.get(category)
         header = "*" + heading + ":*\n\n"
-        if not isinstance(item, dict) or not item.get("url"):
-            sections.append(header + f"No verified item for {day}.")
-            continue
         url = clean_url(item["url"])
         alias = f"{ALIASES[category]}-tji-{number}"
         if token and url not in links:

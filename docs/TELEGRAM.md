@@ -14,10 +14,10 @@ Send the full /start command printed in the terminal privately to the displayed 
 
 No Twilio, inbound web server or tunnel is needed. This is a local trial. Pairing, update offset and delivery history are local under .ondemand/telegram. Keep that directory private. The bot uses Telegram long polling and handles one request at a time.
 
-Without optional GROQ_API_KEY and TINYURL_API_KEY, results depend on the scrapers' fallback selections and use direct links. Missing or previously selected content can leave some sections empty. If using the optional services, supply your own keys and check your usage allowances.
+## Automatic editions
 
-## Newsletter format
+The first /tji request looks up yesterday in India. The worker reads dated news and educational RSS entries and Hyderabad job and internship listings in parallel. The board date is when Hirastra added the listing. The original scrapers retry missing categories, with alternative candidates checked against 30 days of delivery history. Missing categories cause a status reply and can be retried. Only a full four-source selection goes into the editions folder. Repeat requests use that edition. Numbering counts calendar days from 654 on 30 December 2026.
 
-The first /tji generates yesterday's edition in IST. Further requests for that edition reuse its selections. Numbering starts at 654 for 30 December 2026 and advances by calendar day. The internship fallback checks the date added on the Hirastra Hyderabad board. Missing sections keep their headings. The pro tip rotates locally.
+The pro tip uses skills from the listing or an exercise based on the tutorial. Summaries come from RSS descriptions and job skills. Groq is optional for the backup scrapers.
 
-To create custom links, set TINYURL_API_KEY in .env before sending /tji. The bot rereads this setting on each request. Each selected destination can create one public alias. Cached links are reused. Without credentials or when a requested alias is unavailable, the bot preserves the original link. Never assume an existing alias points to the right destination.
+The bot reads TINYURL_API_KEY from .env on each command. Each selected destination can create one public link. If a requested alias is taken, the bot requests an assigned alias. Successful mappings are saved for retries. When the API is unavailable it preserves the destination and retries shortening on the next request.

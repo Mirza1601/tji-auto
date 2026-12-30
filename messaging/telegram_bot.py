@@ -10,6 +10,7 @@ from dotenv import load_dotenv, dotenv_values
 import requests
 
 from processors.dates import IST
+from processors.telegram_sources import MissingSources, edition_path
 from processors.freshness import keys
 from processors.prepare_on_demand import ROOT, build
 
@@ -32,7 +33,7 @@ def record_edition(base, day):
     from processors.telegram_edition import save
     path = base / "data/delivery_history.json"
     history = json.loads(path.read_text("utf8"))
-    content = json.loads((base / (day + ".json")).read_text("utf8"))
+    content = json.loads(edition_path(base, day).read_text("utf8"))
     for name, item in content.items():
         if isinstance(item, dict):
             for key in keys(item, name in {"tech_news", "upskill_articles"}):
@@ -82,6 +83,9 @@ class Bot:
                 os.environ["TINYURL_API_KEY"] = settings["TINYURL_API_KEY"] or ""
             try:
                 body = build(day, self.base, telegram=True)
+            except MissingSources as exc:
+                self.send(user, f"No fresh results for {exc} on {day}. No partial edition saved. Retry /tji later.")
+                return
             except SystemExit:
                 self.send(user, f"No new dated items found for {day}. Sources may be unavailable.")
                 return

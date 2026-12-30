@@ -50,15 +50,15 @@ class TelegramTests(unittest.TestCase):
 
 
 class EditionTests(unittest.TestCase):
-    @patch("processors.telegram_edition.requests.get")
+    @patch("processors.telegram_sources.requests.get")
     def test_internship(self, get):
-        from processors.telegram_edition import internship
+        from processors.telegram_sources import choose
         get.return_value.content = b"""<li class="row"><h2>Developer Intern</h2>
         <time datetime="2026-12-30"></time><span class="row__company">Company</span>
-        <div class="row__place">Hyderabad</div><a href="https://wa.me/share"></a>
-        <a href="https://example.org/apply"></a></li>"""
-        self.assertIsNone(internship("2026-12-29", {}))
-        self.assertEqual(internship("2026-12-30", {})["url"], "https://example.org/apply")
+        <div class="row__place">Hyderabad</div><div class="row__exp">Freshers welcome</div><a href="https://wa.me/share"></a>
+        <a class="btn" href="https://example.org/apply"></a></li>"""
+        self.assertIsNone(choose("2026-12-29", "internships", {}))
+        self.assertEqual(choose("2026-12-30", "internships", {})["url"], "https://example.org/apply")
 
     @patch("processors.telegram_edition.requests.post")
     def test_links(self, post):
@@ -87,3 +87,41 @@ class EditionTests(unittest.TestCase):
                            "*PLACEMENT UPDATE:*", "*PRO TIP:*", "*UPSKILL:*"]
                 positions = [body.index(h) for h in headers]
                 self.assertEqual(positions, sorted(positions))
+
+
+class AutomaticEditionTests(unittest.TestCase):
+    @patch("processors.telegram_sources.choose")
+    def test_rebuild_ignores_legacy_and_retries_missing(self, choose):
+        from processors.telegram_sources import generate, edition_path, MissingSources
+        from processors.telegram_edition import ALIASES
+        import os
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, TINYURL_API_KEY=""):
+            base = Path(tmp)
+            day = "2026-12-30"
+            (base / (day + ".json")).write_text('{"manual":true}')
+            pool = {key:dict(title=key, url="https://example.org/"+key) for key in ALIASES}
+            internship = pool.pop("internships")
+            choose.side_effect = lambda day, kind, history: pool.get(kind)
+            with self.assertRaises(MissingSources):
+                generate(day, base, lambda *_: None)
+            self.assertFalse(edition_path(base, day).exists())
+            fallback = Mock(return_value=internship)
+            body = generate(day, base, fallback)
+            fallback.assert_called_once()
+            self.assertIn("https://example.org/internships", body)
+            self.assertIn("upskill_articles", body.split("*PRO TIP:*")[1].split("*UPSKILL:*")[0])
+            choose.reset_mock()
+            self.assertEqual(body, generate(day, base, fallback))
+            choose.assert_not_called()
+
+    @patch("processors.telegram_sources.get")
+    def test_feed_timezone_and_duplicate(self, get):
+        from processors.telegram_sources import choose
+        from processors.freshness import keys
+        def entry(hour):
+            return (f"<item><title>Item {hour}</title><link>https://example.org/{hour}</link>"
+                    f"<pubDate>Wed, 30 Dec 2026 {hour}:00:00 +0000</pubDate></item>")
+        get.return_value = ("<rss>" + "".join(map(entry, [19,18,17])) + "</rss>").encode()
+        first = choose("2026-12-30", "tech_news", set())
+        self.assertEqual(first["title"], "Item 18")
+        self.assertEqual(choose("2026-12-30", "tech_news", keys(first, True))["title"], "Item 17")
