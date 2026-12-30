@@ -1,4 +1,4 @@
 {
-  "groq_api_key": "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",
+  "groq_api_key": "",
   "note": "Set your Groq API key here or use GROQ_API_KEY environment variable"
 }

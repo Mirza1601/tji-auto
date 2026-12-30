@@ -17,13 +17,13 @@ SOURCES = {
 }
 
 
-def build(day, base=ROOT / ".ondemand"):
+def build(day, base=ROOT / ".ondemand", telegram=False):
     date.fromisoformat(day)
     work, data = base / "work", base / "data"
     for folder in (work, data):
         folder.mkdir(parents=True, exist_ok=True)
     prepare(data)
-    env = {k: v for k, v in os.environ.items() if not k.startswith("TWILIO_")
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("TWILIO_", "TELEGRAM_"))
            and k not in {"YOUR_VERIFIED_NUMBER", "TJI_ALLOW_SEND", "GITHUB_ACTIONS", "TJI_ENVIRONMENT"}}
     env.update(PYTHONPATH=str(ROOT), PYTHONUTF8="1", TJI_EDITION_DATE=day)
 
@@ -38,7 +38,21 @@ def build(day, base=ROOT / ".ondemand"):
             (data / (name + ".json")).unlink(missing_ok=True)
             print("Skipped failed source:", name)
     check(data)
-    for stage, output in [("daily_tech_aggregator", "daily_tech_digest"),
+    run("processors/daily_tech_aggregator.py")
+    digest = json.loads((data / "daily_tech_digest.json").read_text("utf8"))
+    if telegram and not os.getenv("TINYURL_API_KEY"):
+        sections = [f"TJI | {day} IST"]
+        for name, item in digest["daily_tech_digest"]["content"].items():
+            if isinstance(item, dict) and item.get("url"):
+                title = item.get("title", "")[:240]
+                company = item.get("company")
+                if company:
+                    title += " at " + company[:100]
+                sections.append(f"{name.replace('_', ' ').upper()}\n{title}\n{item['url']}")
+        if len(sections) == 1:
+            raise SystemExit("No usable selections")
+        return "\n\n".join(sections)
+    for stage, output in [
                           ("tinyurl_shortener", "shortened_urls_digest"),
                           ("message_drafter", "tji_daily_message")]:
         run("processors/" + stage + ".py")
@@ -47,6 +61,6 @@ def build(day, base=ROOT / ".ondemand"):
             raise ValueError("Empty output: " + stage)
     message = result["drafted_message"].strip()
     body = f"*TJI | {day} IST*\n\n{message}"
-    if not message or len(body) > 1600:
+    if not message or len(body) > (4096 if telegram else 1600):
         raise ValueError("Invalid WhatsApp message length")
     return body

@@ -1,4 +1,4 @@
-**On-demand branch** ? [Set up WhatsApp replies](docs/WHATSAPP_ON_DEMAND.md). For this mode use the webhook command there and leave scheduled sending disabled.
+**Telegram branch** ? [Set up your private Telegram bot](docs/TELEGRAM.md). Send /tji for yesterday in India.
 
 # TJI Automation Project
 

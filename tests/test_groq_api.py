@@ -38,7 +38,7 @@ def test_groq_api():
     
     # 3. Fallback key
     if not api_key:
-        api_key = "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"
+        api_key = ""
         print("⚠️  Using fallback API key")
     
     if not api_key:

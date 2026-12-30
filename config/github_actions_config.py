@@ -24,7 +24,7 @@ def get_groq_api_key() -> Optional[str]:
     if not api_key:
         logger.warning("GROQ_API_KEY not found in environment variables")
         # Fallback to hardcoded key for development (not recommended for production)
-        return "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"
+        return ""
     return api_key
 
 def get_tinyurl_api_key() -> Optional[str]:
@@ -33,7 +33,7 @@ def get_tinyurl_api_key() -> Optional[str]:
     if not api_key:
         logger.warning("TINYURL_API_KEY not found in environment variables")
         # Fallback to hardcoded key for development
-        return "Rmg2VwW1ZBaL9LP3myDkCtq7AzFXWg8csW5CwXIGmBW5iAkUy3gn8mmwmmZq"
+        return ""
     return api_key
 
 def get_twilio_config() -> Dict[str, Optional[str]]:

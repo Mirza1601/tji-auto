@@ -1,0 +1,116 @@
+"""Private Telegram long polling. Run with python -m messaging.telegram_bot."""
+from datetime import datetime, timedelta
+import json
+import os
+from pathlib import Path
+import secrets
+import time
+
+from dotenv import load_dotenv
+import requests
+
+from processors.dates import IST
+from processors.freshness import check
+from processors.prepare_on_demand import ROOT, build
+
+BASE = ROOT / ".ondemand" / "telegram"
+
+
+def api(token, method, **payload):
+    try:
+        response = requests.post(f"https://api.telegram.org/bot{token}/{method}",
+                                 json=payload, timeout=(10, 45), allow_redirects=False)
+        if response.ok:
+            return response.json()["result"]
+    except (requests.RequestException, KeyError, ValueError):
+        pass
+    # requests exceptions can include the token in the URL.
+    raise RuntimeError("Telegram request failed: " + method) from None
+
+
+class Bot:
+    def __init__(self, base, send):
+        self.base = base
+        self.send = send
+        self.path = base / "state.json"
+        self.state = json.loads(self.path.read_text()) if self.path.exists() else {"offset": 0}
+        self.code = secrets.token_hex(8) if not self.state.get("owner") else None
+
+    def save(self):
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.state), encoding="utf8")
+        tmp.replace(self.path)
+
+    def handle(self, update):
+        if update["update_id"] < self.state["offset"]:
+            return
+        self.state["offset"] = update["update_id"] + 1
+        self.save()
+        msg = update.get("message", {})
+        chat = msg.get("chat", {})
+        user = msg.get("from", {}).get("id")
+        if not user or chat.get("type") != "private" or chat.get("id") != user:
+            return
+        text = msg.get("text", "").strip()
+        if self.code and text == "/start " + self.code:
+            self.state["owner"] = user
+            self.save()
+            self.code = None
+            self.send(user, "Paired. Send /tji for yesterday's digest in India.")
+            return
+        if user != self.state.get("owner"):
+            return
+        if text in ("/start", "/help"):
+            self.send(user, "Send /tji to generate yesterday's digest in India.")
+        elif text == "/tji":
+            day = (datetime.fromtimestamp(msg["date"], IST).date() - timedelta(days=1)).isoformat()
+            self.send(user, f"Preparing TJI for {day} IST. This can take several minutes.")
+            try:
+                body = build(day, self.base, telegram=True)
+            except SystemExit:
+                self.send(user, f"No new dated items found for {day}. Sources may be unavailable.")
+                return
+            except Exception as exc:
+                print("Digest failed:", type(exc).__name__)
+                self.send(user, "Digest generation failed. Check the local worker.")
+                return
+            self.send(user, body)
+            check(self.base / "data", record=True)
+
+
+def main():
+    load_dotenv(ROOT / ".env")
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    if not token:
+        raise SystemExit("Set TELEGRAM_BOT_TOKEN in .env first.")
+    try:
+        identity = api(token, "getMe")
+        webhook = api(token, "getWebhookInfo")
+    except RuntimeError:
+        raise SystemExit("Check the Telegram token and network connection.") from None
+    if webhook.get("url"):
+        raise SystemExit("This bot already has a webhook. Use a new bot.")
+    base = BASE / str(identity["id"])
+    base.mkdir(parents=True, exist_ok=True)
+
+    def send(user, text):
+        api(token, "sendMessage", chat_id=user, text=text,
+            link_preview_options={"is_disabled": True})
+
+    bot = Bot(base, send)
+    print("Listening on @" + identity["username"], flush=True)
+    if bot.code:
+        print("Privately send this command to your bot: /start " + bot.code, flush=True)
+    while True:
+        try:
+            updates = api(token, "getUpdates", offset=bot.state["offset"],
+                          timeout=30, allowed_updates=["message"])
+            for update in updates:
+                bot.handle(update)
+        except RuntimeError as exc:
+            print("Telegram unavailable. Check connectivity and run only one worker.")
+            time.sleep(10)
+
+
+if __name__ == "__main__":
+    main()

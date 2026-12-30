@@ -26,10 +26,10 @@ def is_github_actions() -> bool:
 
 # Groq API Configuration
 # Priority: Environment variable > Config file > Working fallback key
-GROQ_API_KEY = os.getenv('GROQ_API_KEY', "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")
+GROQ_API_KEY = os.getenv('GROQ_API_KEY', "")
 
 # TinyURL API Configuration (GitHub Actions compatible)
-TINYURL_API_KEY = os.getenv('TINYURL_API_KEY', 'Rmg2VwW1ZBaL9LP3myDkCtq7AzFXWg8csW5CwXIGmBW5iAkUy3gn8mmwmmZq')
+TINYURL_API_KEY = os.getenv('TINYURL_API_KEY', "")
 
 # Fallback behavior when API key is not available
 ENABLE_AI_SELECTION = bool(GROQ_API_KEY)

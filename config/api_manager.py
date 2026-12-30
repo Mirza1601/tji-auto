@@ -51,10 +51,7 @@ class APIManager:
         except ImportError:
             pass
 
-        # Working fallback key
-        fallback_key = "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"
-        logging.info("Using working fallback API key")
-        return fallback_key
+        return ""
 
     def _validate_api_key(self) -> bool:
         """Validate that the API key works."""
