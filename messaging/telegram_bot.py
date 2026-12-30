@@ -6,11 +6,11 @@ from pathlib import Path
 import secrets
 import time
 
-from dotenv import load_dotenv
+from dotenv import load_dotenv, dotenv_values
 import requests
 
 from processors.dates import IST
-from processors.freshness import check
+from processors.freshness import keys
 from processors.prepare_on_demand import ROOT, build
 
 BASE = ROOT / ".ondemand" / "telegram"
@@ -26,6 +26,18 @@ def api(token, method, **payload):
         pass
     # requests exceptions can include the token in the URL.
     raise RuntimeError("Telegram request failed: " + method) from None
+
+
+def record_edition(base, day):
+    from processors.telegram_edition import save
+    path = base / "data/delivery_history.json"
+    history = json.loads(path.read_text("utf8"))
+    content = json.loads((base / (day + ".json")).read_text("utf8"))
+    for name, item in content.items():
+        if isinstance(item, dict):
+            for key in keys(item, name in {"tech_news", "upskill_articles"}):
+                history[key] = datetime.now(IST).date().isoformat()
+    save(path, history)
 
 
 class Bot:
@@ -65,6 +77,9 @@ class Bot:
         elif text == "/tji":
             day = (datetime.fromtimestamp(msg["date"], IST).date() - timedelta(days=1)).isoformat()
             self.send(user, f"Preparing TJI for {day} IST. This can take several minutes.")
+            settings = dotenv_values(ROOT / ".env")
+            if "TINYURL_API_KEY" in settings:
+                os.environ["TINYURL_API_KEY"] = settings["TINYURL_API_KEY"] or ""
             try:
                 body = build(day, self.base, telegram=True)
             except SystemExit:
@@ -75,7 +90,7 @@ class Bot:
                 self.send(user, "Digest generation failed. Check the local worker.")
                 return
             self.send(user, body)
-            check(self.base / "data", record=True)
+            record_edition(self.base, day)
 
 
 def main():
