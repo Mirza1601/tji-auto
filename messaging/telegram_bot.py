@@ -1,5 +1,5 @@
 """Private Telegram long polling. Run with python -m messaging.telegram_bot."""
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 import json
 import os
 from pathlib import Path
@@ -17,6 +17,29 @@ from processors.prepare_on_demand import ROOT, build
 BASE = ROOT / ".ondemand" / "telegram"
 
 
+HELP = "Send /tji for yesterday, /tji 25 for the most recent past 25th, or /tji YYYY-MM-DD for a past date in India."
+
+
+def requested_day(command, today):
+    args = command.split(maxsplit=1)
+    if len(args) == 1:
+        return today - timedelta(days=1)
+    value = args[1]
+    if value.isdecimal() and len(value) <= 2:
+        number = int(value)
+        month = today.replace(day=1)
+        for _ in range(3):
+            candidate = month + timedelta(days=number - 1)
+            if candidate.month == month.month and candidate < today:
+                return candidate
+            month = (month - timedelta(days=1)).replace(day=1)
+    elif len(value) == 10:
+        candidate = date.fromisoformat(value)
+        if value == candidate.isoformat() and candidate < today:
+            return candidate
+    raise ValueError("Expected a past date")
+
+
 def api(token, method, **payload):
     try:
         response = requests.post(f"https://api.telegram.org/bot{token}/{method}",
@@ -32,7 +55,8 @@ def api(token, method, **payload):
 def record_edition(base, day):
     from processors.telegram_edition import save
     path = base / "data/delivery_history.json"
-    history = json.loads(path.read_text("utf8"))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    history = json.loads(path.read_text("utf8")) if path.exists() else {}
     content = json.loads(edition_path(base, day).read_text("utf8"))
     for name, item in content.items():
         if isinstance(item, dict):
@@ -74,17 +98,34 @@ class Bot:
         if user != self.state.get("owner"):
             return
         if text in ("/start", "/help"):
-            self.send(user, "Send /tji to generate yesterday's digest in India.")
-        elif text == "/tji":
-            day = (datetime.fromtimestamp(msg["date"], IST).date() - timedelta(days=1)).isoformat()
-            self.send(user, f"Preparing TJI for {day} IST. This can take several minutes.")
+            self.send(user, HELP)
+        elif text.split()[:1] == ["/tji"]:
+            today = datetime.fromtimestamp(msg["date"], IST).date()
+            try:
+                target = requested_day(text, today)
+            except ValueError:
+                self.send(user, HELP)
+                return
+            day = target.isoformat()
+            archived = target < today - timedelta(days=1)
+            if archived and not edition_path(self.base, day).exists():
+                self.send(user, f"Reconstructing TJI for {day} IST from dated sources. The original was not saved.")
+            elif archived:
+                self.send(user, f"Loading the saved selection for {day} IST. Listings may have closed.")
+            else:
+                self.send(user, f"Preparing TJI for {day} IST. This can take several minutes.")
             settings = dotenv_values(ROOT / ".env")
             if "TINYURL_API_KEY" in settings:
                 os.environ["TINYURL_API_KEY"] = settings["TINYURL_API_KEY"] or ""
             try:
-                body = build(day, self.base, telegram=True)
+                if archived:
+                    from processors.telegram_archive import archive_fallback
+                    from processors.telegram_sources import generate
+                    body = generate(day, self.base, archive_fallback(day))
+                else:
+                    body = build(day, self.base, telegram=True)
             except MissingSources as exc:
-                self.send(user, f"No fresh results for {exc} on {day}. No partial edition saved. Retry /tji later.")
+                self.send(user, f"No fresh results for {exc} on {day}. No partial edition saved. Retry /tji {day} later.")
                 return
             except SystemExit:
                 self.send(user, f"No new dated items found for {day}. Sources may be unavailable.")

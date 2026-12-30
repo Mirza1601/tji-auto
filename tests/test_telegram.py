@@ -125,3 +125,46 @@ class AutomaticEditionTests(unittest.TestCase):
         first = choose("2026-12-30", "tech_news", set())
         self.assertEqual(first["title"], "Item 18")
         self.assertEqual(choose("2026-12-30", "tech_news", keys(first, True))["title"], "Item 17")
+
+
+class DateCommandTests(unittest.TestCase):
+    def test_day_and_year_boundary(self):
+        from messaging.telegram_bot import requested_day
+        today = datetime(2027, 1, 1).date()
+        for command in ("/tji 25", "/tji 2026-12-25"):
+            self.assertEqual(str(requested_day(command, today)), "2026-12-25")
+        self.assertEqual(str(requested_day("/tji 31", datetime(2026, 3, 1).date())), "2026-01-31")
+        for value in ("0", "32", "2026-02-29", "2027-01-01", "2027-01-02", "../state"):
+            with self.assertRaises(ValueError):
+                requested_day("/tji " + value, today)
+
+    @patch("messaging.telegram_bot.build")
+    @patch("processors.telegram_sources.generate", return_value="saved edition")
+    @patch("messaging.telegram_bot.record_edition")
+    def test_dated_route(self, record, generate, build):
+        with tempfile.TemporaryDirectory() as folder:
+            send = Mock()
+            bot = Bot(Path(folder), send)
+            bot.state["owner"] = 123
+            bot.handle({"update_id": 1, "message":{"chat":{"type":"private", "id":123},
+                "from":{"id":123}, "text":"/tji 25",
+                "date":datetime(2026,12,31,0,1,tzinfo=IST).timestamp()}})
+            build.assert_not_called()
+            self.assertEqual(generate.call_args.args[0], "2026-12-25")
+            send.assert_called_with(123, "saved edition")
+            record.assert_called_once_with(Path(folder), "2026-12-25")
+
+    @patch("processors.telegram_archive.get")
+    def test_archive_checks_posting_time_not_modified_time(self, get):
+        from processors.telegram_archive import archive_fallback
+        import json
+        job = {"@type":"JobPosting", "title":"Software Engineer Intern", "datePosted":"2026-12-24T19:00:00Z",
+               "hiringOrganization":{"name":"Example"}, "jobLocation":{"address":{"addressLocality":"Hyderabad"}}}
+        def page():
+            return '<script type="application/ld+json">' + json.dumps(job) + '</script>'
+        index = "<urlset><url><loc>https://talentacq.tech/job/example</loc><lastmod>2026-12-25</lastmod></url></urlset>"
+        get.side_effect = [index, page()]
+        self.assertEqual(archive_fallback("2026-12-25")("internships", set())["company"], "Example")
+        job["datePosted"] = "2026-12-25T19:00:00Z"
+        get.side_effect = [index, page()]
+        self.assertIsNone(archive_fallback("2026-12-25")("internships", set()))

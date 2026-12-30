@@ -19,8 +19,8 @@ def pro_tip(content, number):
         return (f"Before applying to {employer}, build a small demo using {focus}. "
                 "Document one failure case and show how you tested the fix. Link the demo in your application.")
     title = content["upskill_articles"]["title"]
-    return (f"After reading ?{title}?, close the article and reproduce one example from memory. "
-            "Change the inputs and write a test for the result you expect.")
+    return (f'After reading "{title}", close the article and explain one idea from memory. '
+            "Then reopen the article and check what you missed.")
 
 
 def clean_url(url):
