@@ -55,8 +55,13 @@ def shorten(url, alias, token):
     return short
 
 
+def edition_number(day):
+    """Keep the edition tied to its IST calendar date across retries and restarts."""
+    return 654 + (date.fromisoformat(day) - date(2026, 12, 30)).days
+
+
 def render(day, content, base):
-    number = 654 + (date.fromisoformat(day) - date(2026, 12, 30)).days
+    number = edition_number(day)
     path = base / (day + ".links.json")
     links = json.loads(path.read_text("utf8")) if path.exists() else {}
     token = os.getenv("TINYURL_API_KEY")

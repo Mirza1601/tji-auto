@@ -17,7 +17,7 @@ from processors.prepare_on_demand import ROOT, build
 BASE = ROOT / ".ondemand" / "telegram"
 
 
-HELP = "Send /tji for yesterday, /tji 25 for the most recent past 25th, or /tji YYYY-MM-DD for a past date in India."
+HELP = "Send /tji for yesterday, /tji 25 for the most recent past 25th, or /tji YYYY-MM-DD for a past date in India. Use /daily on or /daily off for 1 PM IST delivery."
 
 
 def requested_day(command, today):
@@ -78,6 +78,50 @@ class Bot:
         tmp.write_text(json.dumps(self.state), encoding="utf8")
         tmp.replace(self.path)
 
+    @staticmethod
+    def load_settings():
+        settings = dotenv_values(ROOT / ".env")
+        if "TINYURL_API_KEY" in settings:
+            os.environ["TINYURL_API_KEY"] = settings["TINYURL_API_KEY"] or ""
+
+    def deliver(self, day, body):
+        self.send(self.state["owner"], body)
+        # A historical request must not roll back the automatic delivery marker.
+        self.state["last_delivered"] = max(day, self.state.get("last_delivered", ""))
+        self.save()
+        record_edition(self.base, day)
+
+    def daily_tick(self, now):
+        now = now.astimezone(IST)
+        if not self.state.get("owner") or not self.state.get("daily"):
+            return
+        due = now.replace(hour=13, minute=0, second=0, microsecond=0)
+        day = (now.date() - timedelta(days=1)).isoformat()
+        if day <= self.state.get("last_delivered", "") or now < due - timedelta(minutes=20):
+            return
+        if now < due:
+            # Prepare early without sending. Even a failed attempt can retry at 13:00.
+            if self.state.get("prefetched") != day and not edition_path(self.base, day).exists():
+                self.state["prefetched"] = day
+                self.save()
+                try:
+                    self.load_settings()
+                    build(day, self.base, telegram=True)
+                except (Exception, SystemExit) as exc:
+                    print("Preparation failed:", day, type(exc).__name__, flush=True)
+            return
+        if self.state.get("retry_day") == day and now.timestamp() < self.state["retry_at"]:
+            return
+        # Persist backoff before running so restarts cannot hammer unavailable sources.
+        self.state.update(retry_day=day, retry_at=(now + timedelta(hours=1)).timestamp())
+        self.save()
+        try:
+            self.load_settings()
+            body = build(day, self.base, telegram=True)
+            self.deliver(day, body)
+        except (Exception, SystemExit) as exc:
+            print("Daily edition unavailable:", day, type(exc).__name__, flush=True)
+
     def handle(self, update):
         if update["update_id"] < self.state["offset"]:
             return
@@ -99,6 +143,12 @@ class Bot:
             return
         if text in ("/start", "/help"):
             self.send(user, HELP)
+        elif text in ("/daily", "/daily on", "/daily off"):
+            if text != "/daily":
+                self.state["daily"] = text.endswith(" on")
+                self.save()
+            status = "on" if self.state.get("daily") else "off"
+            self.send(user, f"Daily delivery is {status}. At 1 PM IST the bot sends yesterday's TJI. Use /daily on or /daily off.")
         elif text.split()[:1] == ["/tji"]:
             today = datetime.fromtimestamp(msg["date"], IST).date()
             try:
@@ -114,9 +164,7 @@ class Bot:
                 self.send(user, f"Loading the saved selection for {day} IST. Listings may have closed.")
             else:
                 self.send(user, f"Preparing TJI for {day} IST. This can take several minutes.")
-            settings = dotenv_values(ROOT / ".env")
-            if "TINYURL_API_KEY" in settings:
-                os.environ["TINYURL_API_KEY"] = settings["TINYURL_API_KEY"] or ""
+            self.load_settings()
             try:
                 if archived:
                     from processors.telegram_archive import archive_fallback
@@ -134,8 +182,7 @@ class Bot:
                 print("Digest failed:", type(exc).__name__)
                 self.send(user, "Digest generation failed. Check the local worker.")
                 return
-            self.send(user, body)
-            record_edition(self.base, day)
+            self.deliver(day, body)
 
 
 def main():
@@ -163,14 +210,23 @@ def main():
         print("Privately send this command to your bot: /start " + bot.code, flush=True)
     while True:
         try:
+            now = datetime.now(IST)
+            due = now.replace(hour=13, minute=0, second=0, microsecond=0)
+            remaining = (due - now).total_seconds()
+            timeout = max(1, int(remaining)) if 0 < remaining < 30 else 30
             updates = api(token, "getUpdates", offset=bot.state["offset"],
-                          timeout=30, allowed_updates=["message"])
+                          timeout=timeout, allowed_updates=["message"])
             for update in updates:
                 bot.handle(update)
+            bot.daily_tick(datetime.now(IST))
         except RuntimeError as exc:
             print("Telegram unavailable. Check connectivity and run only one worker.")
             time.sleep(10)
 
 
 if __name__ == "__main__":
+    import sys
+    if sys.stdout is None:
+        BASE.mkdir(parents=True, exist_ok=True)
+        sys.stdout = (BASE / "worker.log").open("a", encoding="utf8", buffering=1)
     main()

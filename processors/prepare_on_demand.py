@@ -29,14 +29,23 @@ def build(day, base=ROOT / ".ondemand", telegram=False):
 
     def run(script):
         subprocess.run([sys.executable, str(ROOT / script)], cwd=work, env=env,
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=360, check=True)
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=360, check=True,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
     if telegram:
         env.pop("TINYURL_API_KEY", None)
         from processors.telegram_sources import generate, usable
         from processors.freshness import SELECTIONS
+        from processors.telegram_archive import archive_fallback
+
+        dated_opening = archive_fallback(day)
 
         def fallback(kind, history):
+            # The dated archive can cover days absent from the current hiring boards.
+            if kind in ("jobs", "internships"):
+                match = dated_opening(kind, history)
+                if match:
+                    return match
             source, name, pool = {
                 "tech_news": ("scrapers/demo_tech_news.py", "ai_selected_article", "todays_tech_news"),
                 "upskill_articles": ("tests/demo_upskill.py", "ai_selected_upskill_article", "upskill_articles"),
