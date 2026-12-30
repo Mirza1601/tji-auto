@@ -1,3 +1,5 @@
+**On-demand branch** ? [Set up WhatsApp replies](docs/WHATSAPP_ON_DEMAND.md). For this mode use the webhook command there and leave scheduled sending disabled.
+
 # TJI Automation Project
 
 Delivering curated tech content straight to your WhatsApp, fully automated, powered by AI, and running in the cloud.
