@@ -1,4 +1,4 @@
-**Telegram branch** ? [Set up your private Telegram bot](docs/TELEGRAM.md). Send /tji for yesterday in India.
+**Daily Telegram delivery** ? [GitHub Actions setup and operation](docs/TELEGRAM_ACTIONS.md). The local worker is an alternative. Run only one poller.
 
 # TJI Automation Project
 

@@ -1,0 +1,115 @@
+"""One Telegram check per GitHub Actions run. Only encrypted state leaves the runner."""
+import base64
+from datetime import datetime
+import json
+import os
+from pathlib import Path
+import re
+from tempfile import TemporaryDirectory
+import zlib
+
+from cryptography.fernet import Fernet
+import requests
+
+from messaging.telegram_bot import Bot, api
+from processors.dates import IST
+
+BRANCH = "tji-state"
+FILE = "telegram.enc"
+ALLOWED = re.compile(r"state\.json|data/delivery_history\.json|(?:editions/\d{4}-\d\d-\d\d|\d{4}-\d\d-\d\d\.links)\.json")
+
+
+def snapshot(base):
+    files = {}
+    for path in base.rglob("*.json"):
+        name = path.relative_to(base).as_posix()
+        if ALLOWED.fullmatch(name) and not path.is_symlink():
+            files[name] = json.loads(path.read_text("utf8"))
+    if not files.get("state.json", {}).get("owner"):
+        raise ValueError("Missing paired owner")
+    return files
+
+
+def encrypt(files, key):
+    raw = json.dumps(files, sort_keys=True, separators=(",", ":")).encode()
+    return Fernet(key).encrypt(zlib.compress(raw))
+
+
+def restore(blob, key, base):
+    files = json.loads(zlib.decompress(Fernet(key).decrypt(blob)))
+    if not files.get("state.json", {}).get("owner"):
+        raise ValueError("Refusing to start an unpaired bot")
+    for name, value in files.items():
+        if not ALLOWED.fullmatch(name):
+            raise ValueError("Unrecognized state file")
+        path = base / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(value), encoding="utf8")
+    return files
+
+
+class Store:
+    def __init__(self, repo, token, key, base):
+        self.url = f"https://api.github.com/repos/{repo}/contents/{FILE}"
+        self.session = requests.Session()
+        self.session.headers["Authorization"] = "Bearer " + token
+        self.base, self.key = base, key
+        response = self.session.get(self.url, params={"ref": BRANCH}, timeout=20)
+        response.raise_for_status()
+        record = response.json()
+        self.sha = record["sha"]
+        self.files = restore(base64.b64decode(record["content"]), key, base)
+
+    def commit(self, force=False):
+        files = snapshot(self.base)
+        if not force and self.files == files:
+            return
+        body = {"branch": BRANCH, "sha": self.sha, "message": "Checkpoint encrypted TJI state",
+                "content": base64.b64encode(encrypt(files, self.key)).decode()}
+        response = self.session.put(self.url, json=body, timeout=30)
+        response.raise_for_status()
+        self.sha = response.json()["content"]["sha"]
+        self.files = files
+
+
+def run(base, store, token, verify):
+    def send(user, text):
+        api(token, "sendMessage", chat_id=user, text=text,
+            link_preview_options={"is_disabled": True})
+
+    bot = Bot(base, send)
+    if verify:
+        if not api(token, "getMe").get("is_bot") or api(token, "getWebhookInfo").get("url"):
+            raise RuntimeError("Expected a Telegram bot without a webhook")
+        if not bot.state.get("daily") or not os.getenv("TINYURL_API_KEY"):
+            raise RuntimeError("Check daily settings and credentials")
+        store.commit(force=True)
+        print("Verified Telegram access, daily settings and encrypted storage. No messages sent.")
+        return
+
+    # Save each accepted command before Telegram is polled again.
+    try:
+        updates = api(token, "getUpdates", offset=bot.state["offset"],
+                      timeout=0, allowed_updates=["message"], limit=20)
+        for update in updates:
+            bot.handle(update)
+            store.commit()
+    finally:
+        try:
+            bot.daily_tick(datetime.now(IST))
+        finally:
+            store.commit()
+    print("Telegram check completed.")
+
+
+def main():
+    token = os.environ.pop("TELEGRAM_BOT_TOKEN")
+    with TemporaryDirectory() as folder:
+        base = Path(folder)
+        store = Store(os.environ["GITHUB_REPOSITORY"], os.environ.pop("TJI_GITHUB_TOKEN"),
+                      os.environ.pop("TJI_STATE_KEY"), base)
+        run(base, store, token, os.environ.get("VERIFY_ONLY") == "true")
+
+
+if __name__ == "__main__":
+    main()

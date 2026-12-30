@@ -1,0 +1,44 @@
+name: TJI Telegram
+on:
+  schedule:
+    # 12:40 preparation and 13:00 delivery in India.
+    - cron: '10,30 7 * * *'
+    # Short polling runs also catch up delayed schedules.
+    - cron: '4,14,24,34,44,54 * * * *'
+  workflow_dispatch:
+    inputs:
+      verify_only:
+        description: Check configuration without reading updates or sending messages
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tji-telegram-worker
+  cancel-in-progress: false
+
+jobs:
+  telegram:
+    if: github.ref == 'refs/heads/main' && (vars.TJI_CLOUD_ENABLED == 'true' || inputs.verify_only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements-telegram.txt
+      - run: python -m pip install -q -r requirements-telegram.txt
+      - name: Check Telegram and schedule
+        env:
+          TJI_GITHUB_TOKEN: ${{ github.token }}
+          TJI_STATE_KEY: ${{ secrets.TJI_STATE_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TJI_BOT_TOKEN }}
+          TINYURL_API_KEY: ${{ secrets.TJI_SHORTENER_TOKEN }}
+          VERIFY_ONLY: ${{ inputs.verify_only && 'true' || 'false' }}
+        run: python -m messaging.telegram_actions
