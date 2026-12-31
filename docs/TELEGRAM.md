@@ -30,6 +30,6 @@ For older dates the bot first loads saved selections. Otherwise it tries to reco
 
 ## Daily Telegram delivery
 
-Use /daily to check status, /daily on to enable daily delivery or /daily off to pause it. The paired owner can still request /tji at any time. The worker starts preparing yesterday's issue at 12:40 PM and sends it at 1 PM India time every day, including Sundays. A successful manual request that morning already counts as delivery. Requests for older issues do not change the current issue number.
+Use /daily to check status, /daily on to enable daily delivery or /daily off to pause it. The paired owner can still request /tji at any time. The worker starts preparing yesterday's issue at 12:40 PM and sends it at 1 PM India time every day, including Sundays. Manual requests never cancel the scheduled delivery. Requests for older issues do not change the current issue number.
 
-If the worker starts late, it checks for delivery until midnight IST. If the sources are incomplete, it retries hourly without sending a stale or partial edition. There is no backlog of old messages after an offline day. Use /tji YYYY-MM-DD for a missed day. The worker requires an online computer. On Windows, keep a single worker running. If using the scheduled task, stop that task before running a second copy manually.
+If the worker starts late, it checks for delivery until midnight IST. If the sources are incomplete, it retries after at least 20 minutes without sending a stale or partial edition. There is no backlog of old messages after an offline day. Use /tji YYYY-MM-DD for a missed day. The worker requires an online computer. On Windows, keep a single worker running. If using the scheduled task, stop that task before running a second copy manually.

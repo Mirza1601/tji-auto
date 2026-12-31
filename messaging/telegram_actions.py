@@ -74,7 +74,7 @@ class Store:
 
 def run(base, store, token, verify):
     def send(user, text):
-        api(token, "sendMessage", chat_id=user, text=text,
+        return api(token, "sendMessage", chat_id=user, text=text,
             link_preview_options={"is_disabled": True})
 
     bot = Bot(base, send)
@@ -95,7 +95,8 @@ def run(base, store, token, verify):
             store.commit()
     finally:
         try:
-            bot.daily_tick(datetime.now(IST))
+            if bot.daily_tick(datetime.now(IST)) is False:
+                raise RuntimeError("Scheduled delivery failed. The next eligible run will retry.")
         finally:
             store.commit()
     print("Telegram check completed.")

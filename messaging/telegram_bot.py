@@ -84,11 +84,14 @@ class Bot:
         if "TINYURL_API_KEY" in settings:
             os.environ["TINYURL_API_KEY"] = settings["TINYURL_API_KEY"] or ""
 
-    def deliver(self, day, body):
-        self.send(self.state["owner"], body)
-        # A historical request must not roll back the automatic delivery marker.
-        self.state["last_delivered"] = max(day, self.state.get("last_delivered", ""))
-        self.save()
+    def deliver(self, day, body, scheduled=False):
+        receipt = self.send(self.state["owner"], body)
+        if scheduled:
+            self.state["last_scheduled"] = day
+            if isinstance(receipt, dict):
+                self.state["scheduled_message_id"] = receipt["message_id"]
+            self.save()
+            print(f"Telegram accepted scheduled edition {day}", flush=True)
         record_edition(self.base, day)
 
     def daily_tick(self, now):
@@ -97,7 +100,10 @@ class Bot:
             return
         due = now.replace(hour=13, minute=0, second=0, microsecond=0)
         day = (now.date() - timedelta(days=1)).isoformat()
-        if day <= self.state.get("last_delivered", "") or now < due - timedelta(minutes=20):
+        if day <= self.state.get("last_scheduled", ""):
+            print(f"Already sent scheduled edition {day}", flush=True)
+            return
+        if now < due - timedelta(minutes=20):
             return
         if now < due:
             # Prepare early without sending. Even a failed attempt can retry at 13:00.
@@ -113,14 +119,16 @@ class Bot:
         if self.state.get("retry_day") == day and now.timestamp() < self.state["retry_at"]:
             return
         # Persist backoff before running so restarts cannot hammer unavailable sources.
-        self.state.update(retry_day=day, retry_at=(now + timedelta(hours=1)).timestamp())
+        self.state.update(retry_day=day, retry_at=(now + timedelta(minutes=20)).timestamp())
         self.save()
         try:
             self.load_settings()
             body = build(day, self.base, telegram=True)
-            self.deliver(day, body)
+            self.deliver(day, body, scheduled=True)
         except (Exception, SystemExit) as exc:
             print("Daily edition unavailable:", day, type(exc).__name__, flush=True)
+            return False
+        return True
 
     def handle(self, update):
         if update["update_id"] < self.state["offset"]:

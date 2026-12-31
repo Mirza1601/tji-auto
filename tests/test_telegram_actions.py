@@ -58,7 +58,12 @@ class ActionTests(unittest.TestCase):
     @patch("messaging.telegram_actions.api", return_value=[])
     def test_duplicate_trigger_uses_saved_marker(self, telegram, settings, build, clock):
         clock.now.return_value = datetime(2026, 12, 31, 13, 1, tzinfo=IST)
+        import json
+        state = self.base / "state.json"
+        state.write_text(json.dumps(dict(self.files["state.json"], last_delivered="2026-12-30")))
+        telegram.side_effect = lambda token, method, **kw: [] if method == "getUpdates" else {"message_id": 851}
         run(self.base, Mock(), "test", False)
+        self.assertEqual(json.loads(state.read_text())["scheduled_message_id"], 851)
         with tempfile.TemporaryDirectory() as tmp:
             restore(encrypt(snapshot(self.base), self.key), self.key, Path(tmp))
             run(Path(tmp), Mock(), "test", False)
