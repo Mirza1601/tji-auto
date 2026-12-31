@@ -82,3 +82,28 @@ class ActionTests(unittest.TestCase):
                          ["getUpdates", "getUpdates", "sendMessage"])
         self.assertEqual(telegram.call_args_list[1].kwargs["timeout"], 18)
         build.assert_called_once_with("2026-12-31", self.base, telegram=True)
+
+    @patch("messaging.telegram_actions.datetime")
+    @patch("messaging.telegram_bot.build", side_effect=[SystemExit(), "TJI"])
+    @patch("messaging.telegram_bot.Bot.load_settings")
+    @patch("messaging.telegram_actions.api", return_value=[])
+    def test_scheduled_worker_recovers_without_second_event(self, telegram, settings, build, clock):
+        clock.fromtimestamp.side_effect = datetime.fromtimestamp
+        early = datetime(2026, 12, 31, 12, 10, tzinfo=IST)
+        due = datetime(2026, 12, 31, 13, 0, 7, tzinfo=IST)
+        retry = datetime(2026, 12, 31, 13, 20, 8, tzinfo=IST)
+        clock.now.side_effect = [early, early, due, due, retry]
+        run(self.base, Mock(), "test", False)
+        self.assertEqual(build.call_count, 2)
+        self.assertEqual([c.args[1] for c in telegram.call_args_list].count("sendMessage"), 1)
+
+    @patch("messaging.telegram_actions.run")
+    @patch("messaging.telegram_actions.Store")
+    def test_only_schedule_can_deliver(self, store, worker):
+        from messaging.telegram_actions import main
+        for event in ("workflow_dispatch", "push", "schedule"):
+            with patch.dict("os.environ", GITHUB_EVENT_NAME=event, VERIFY_ONLY="false",
+                            GITHUB_REPOSITORY="example/test", TJI_GITHUB_TOKEN="test",
+                            TELEGRAM_BOT_TOKEN="test", TJI_STATE_KEY="test"):
+                main()
+                self.assertEqual(worker.call_args.args[-1], event != "schedule")

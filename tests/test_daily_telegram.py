@@ -106,3 +106,18 @@ class DailyEditionTests(unittest.TestCase):
         self.assertEqual(build.call_count, 2)
         self.assertEqual(self.bot.state["last_scheduled"], "2027-01-03")
         self.assertEqual(record.call_count, 2)
+
+    @patch("messaging.telegram_bot.Bot.load_settings")
+    @patch("messaging.telegram_bot.record_edition")
+    @patch("messaging.telegram_bot.build", side_effect=[SystemExit(), SystemExit(), SystemExit(), "fresh"])
+    def test_one_delay_alert_then_recovery_across_restarts(self, build, record, settings):
+        due = datetime(2027, 1, 1, 13, tzinfo=IST)
+        self.command(due, 1, "/daily on")
+        self.send.reset_mock()
+        for minutes in (0, 20, 40, 60, 80):
+            self.bot = Bot(self.root, self.send)
+            self.bot.daily_tick(due + timedelta(minutes=minutes))
+        self.assertEqual(self.send.call_count, 2)
+        self.assertIn("delayed", self.send.call_args_list[0].args[1])
+        self.send.assert_called_with(100, "fresh")
+        record.assert_called_once_with(self.root, "2027-01-01")

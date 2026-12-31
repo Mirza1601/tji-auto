@@ -119,6 +119,7 @@ class Bot:
         if self.state.get("retry_day") == day and now.timestamp() < self.state["retry_at"]:
             return
         # Persist backoff before running so restarts cannot hammer unavailable sources.
+        retry = self.state.get("retry_day") == day
         self.state.update(retry_day=day, retry_at=(now + timedelta(minutes=20)).timestamp())
         self.save()
         try:
@@ -127,6 +128,10 @@ class Bot:
             self.deliver(day, body, scheduled=True)
         except (Exception, SystemExit) as exc:
             print("Daily edition unavailable:", day, type(exc).__name__, flush=True)
+            if retry and self.state.get("delay_notice") != day and self.state.get("last_scheduled") != day:
+                self.send(self.state["owner"], f"TJI for {day} is delayed. I'll keep retrying automatically today.")
+                self.state["delay_notice"] = day
+                self.save()
             return False
         return True
 

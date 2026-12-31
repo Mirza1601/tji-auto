@@ -1,29 +1,26 @@
 name: TJI Telegram
 on:
   schedule:
-    # 12:40 preparation and 13:00 delivery in India.
+    # 12:10 IST head start, 12:40 preparation, 13:00 delivery.
+    - cron: '40 6 * * *'
     - cron: '10,30 7 * * *'
-    # Short polling runs also catch up delayed schedules.
+    # Recurring checks for commands and automatic recovery.
     - cron: '4,14,24,34,44,54 * * * *'
+  # Manual runs only validate the connection. They never poll or deliver.
   workflow_dispatch:
-    inputs:
-      verify_only:
-        description: Check configuration without reading updates or sending messages
-        type: boolean
-        default: true
 
 permissions:
   contents: write
 
 concurrency:
-  group: ${{ inputs.verify_only && 'tji-telegram-verification' || 'tji-telegram-worker' }}
+  group: ${{ github.event_name == 'workflow_dispatch' && 'tji-telegram-verification' || 'tji-telegram-worker' }}
   cancel-in-progress: false
 
 jobs:
   telegram:
-    if: github.ref == 'refs/heads/main' && (vars.TJI_CLOUD_ENABLED == 'true' || inputs.verify_only)
-    runs-on: ${{ inputs.verify_only && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
-    timeout-minutes: 55
+    if: github.ref == 'refs/heads/main' && (vars.TJI_CLOUD_ENABLED == 'true' || github.event_name == 'workflow_dispatch')
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,5 +37,4 @@ jobs:
           TJI_STATE_KEY: ${{ secrets.TJI_STATE_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TJI_BOT_TOKEN }}
           TINYURL_API_KEY: ${{ secrets.TJI_SHORTENER_TOKEN }}
-          VERIFY_ONLY: ${{ inputs.verify_only && 'true' || 'false' }}
         run: python -m messaging.telegram_actions

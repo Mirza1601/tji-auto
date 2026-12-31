@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
 import zlib
+import time
 
 from cryptography.fernet import Fernet
 import requests
@@ -86,29 +87,44 @@ def run(base, store, token, verify):
         print("Verified Telegram access, daily settings and encrypted storage. No messages sent.")
         return
 
-    # If a runner starts in the preparation window, keep it ready until 1 PM.
+    # A scheduled runner can wait through preparation and the first retry.
     # Long polling lets the owner pause delivery or request an issue while waiting.
     timeout = 0
     while True:
         try:
-            updates = api(token, "getUpdates", offset=bot.state["offset"],
-                          timeout=timeout, allowed_updates=["message"], limit=20)
+            try:
+                updates = api(token, "getUpdates", offset=bot.state["offset"],
+                              timeout=timeout, allowed_updates=["message"], limit=20)
+            except RuntimeError:
+                # A polling outage should not suppress a due delivery.
+                print("Telegram polling unavailable. Retrying automatically.", flush=True)
+                time.sleep(5)
+                updates = []
             for update in updates:
                 bot.handle(update)
                 store.commit()
         finally:
             try:
                 checked_at = datetime.now(IST)
-                if bot.daily_tick(checked_at) is False:
-                    raise RuntimeError("Scheduled delivery failed. The next eligible run will retry.")
+                result = bot.daily_tick(checked_at)
             finally:
                 store.commit()
         due = checked_at.replace(hour=13, minute=0, second=0, microsecond=0)
         day = checked_at.date().isoformat()
-        if (not bot.state.get("daily") or day <= bot.state.get("last_scheduled", "")
-                or not due - timedelta(minutes=20) <= checked_at < due):
+        if not bot.state.get("daily") or day <= bot.state.get("last_scheduled", ""):
             break
-        remaining = (due - datetime.now(IST)).total_seconds()
+        if checked_at < due - timedelta(minutes=50):
+            break
+        if checked_at >= due:
+            retry_at = datetime.fromtimestamp(bot.state["retry_at"], IST)
+            if retry_at > due + timedelta(minutes=30):
+                if result is False:
+                    raise RuntimeError("Delivery failed. Scheduled checks will retry.")
+                break
+            deadline = retry_at
+        else:
+            deadline = due
+        remaining = (deadline - datetime.now(IST)).total_seconds()
         timeout = min(30, max(0, int(remaining + 0.99)))
     print("Telegram check completed.")
 
@@ -119,7 +135,7 @@ def main():
         base = Path(folder)
         store = Store(os.environ["GITHUB_REPOSITORY"], os.environ.pop("TJI_GITHUB_TOKEN"),
                       os.environ.pop("TJI_STATE_KEY"), base)
-        run(base, store, token, os.environ.get("VERIFY_ONLY") == "true")
+        run(base, store, token, os.environ.get("GITHUB_EVENT_NAME") != "schedule")
 
 
 if __name__ == "__main__":
