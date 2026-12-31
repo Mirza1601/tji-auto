@@ -23,7 +23,7 @@ jobs:
   telegram:
     if: github.ref == 'refs/heads/main' && (vars.TJI_CLOUD_ENABLED == 'true' || inputs.verify_only)
     runs-on: ${{ inputs.verify_only && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
-    timeout-minutes: 35
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
         with:

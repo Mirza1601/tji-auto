@@ -1,6 +1,6 @@
 """One Telegram check per GitHub Actions run. Only encrypted state leaves the runner."""
 import base64
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 import os
 from pathlib import Path
@@ -86,19 +86,30 @@ def run(base, store, token, verify):
         print("Verified Telegram access, daily settings and encrypted storage. No messages sent.")
         return
 
-    # Save each accepted command before Telegram is polled again.
-    try:
-        updates = api(token, "getUpdates", offset=bot.state["offset"],
-                      timeout=0, allowed_updates=["message"], limit=20)
-        for update in updates:
-            bot.handle(update)
-            store.commit()
-    finally:
+    # If a runner starts in the preparation window, keep it ready until 1 PM.
+    # Long polling lets the owner pause delivery or request an issue while waiting.
+    timeout = 0
+    while True:
         try:
-            if bot.daily_tick(datetime.now(IST)) is False:
-                raise RuntimeError("Scheduled delivery failed. The next eligible run will retry.")
+            updates = api(token, "getUpdates", offset=bot.state["offset"],
+                          timeout=timeout, allowed_updates=["message"], limit=20)
+            for update in updates:
+                bot.handle(update)
+                store.commit()
         finally:
-            store.commit()
+            try:
+                checked_at = datetime.now(IST)
+                if bot.daily_tick(checked_at) is False:
+                    raise RuntimeError("Scheduled delivery failed. The next eligible run will retry.")
+            finally:
+                store.commit()
+        due = checked_at.replace(hour=13, minute=0, second=0, microsecond=0)
+        day = (checked_at.date() - timedelta(days=1)).isoformat()
+        if (not bot.state.get("daily") or day <= bot.state.get("last_scheduled", "")
+                or not due - timedelta(minutes=20) <= checked_at < due):
+            break
+        remaining = (due - datetime.now(IST)).total_seconds()
+        timeout = min(30, max(0, int(remaining + 0.99)))
     print("Telegram check completed.")
 
 

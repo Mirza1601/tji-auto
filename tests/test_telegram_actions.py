@@ -69,3 +69,16 @@ class ActionTests(unittest.TestCase):
             run(Path(tmp), Mock(), "test", False)
         self.assertEqual([c.args[1] for c in telegram.call_args_list].count("sendMessage"), 1)
         build.assert_called_once()
+
+    @patch("messaging.telegram_actions.datetime")
+    @patch("messaging.telegram_bot.build", return_value="TJI")
+    @patch("messaging.telegram_bot.Bot.load_settings")
+    @patch("messaging.telegram_actions.api", return_value=[])
+    def test_early_worker_delivers_without_second_trigger(self, telegram, settings, build, clock):
+        before = datetime(2026, 12, 31, 12, 59, 42, tzinfo=IST)
+        clock.now.side_effect = [before, before, datetime(2026, 12, 31, 13, tzinfo=IST)]
+        run(self.base, Mock(), "test", False)
+        self.assertEqual([c.args[1] for c in telegram.call_args_list],
+                         ["getUpdates", "getUpdates", "sendMessage"])
+        self.assertEqual(telegram.call_args_list[1].kwargs["timeout"], 18)
+        build.assert_called_once()
