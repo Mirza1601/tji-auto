@@ -17,25 +17,25 @@ from processors.prepare_on_demand import ROOT, build
 BASE = ROOT / ".ondemand" / "telegram"
 
 
-HELP = "Send /tji for yesterday, /tji 25 for the most recent past 25th, or /tji YYYY-MM-DD for a past date in India. Use /daily on or /daily off for 1 PM IST delivery."
+HELP = "Send /tji for today, /tji 25 for the most recent 25th, or /tji YYYY-MM-DD for a date through today in India. Use /daily on or /daily off for 1 PM IST delivery."
 
 
 def requested_day(command, today):
     args = command.split(maxsplit=1)
     if len(args) == 1:
-        return today - timedelta(days=1)
+        return today
     value = args[1]
     if value.isdecimal() and len(value) <= 2:
         number = int(value)
         month = today.replace(day=1)
         for _ in range(3):
             candidate = month + timedelta(days=number - 1)
-            if candidate.month == month.month and candidate < today:
+            if candidate.month == month.month and candidate <= today:
                 return candidate
             month = (month - timedelta(days=1)).replace(day=1)
     elif len(value) == 10:
         candidate = date.fromisoformat(value)
-        if value == candidate.isoformat() and candidate < today:
+        if value == candidate.isoformat() and candidate <= today:
             return candidate
     raise ValueError("Expected a past date")
 
@@ -99,7 +99,7 @@ class Bot:
         if not self.state.get("owner") or not self.state.get("daily"):
             return
         due = now.replace(hour=13, minute=0, second=0, microsecond=0)
-        day = (now.date() - timedelta(days=1)).isoformat()
+        day = now.date().isoformat()
         if day <= self.state.get("last_scheduled", ""):
             print(f"Already sent scheduled edition {day}", flush=True)
             return
@@ -145,7 +145,7 @@ class Bot:
             self.state["owner"] = user
             self.save()
             self.code = None
-            self.send(user, "Paired. Send /tji for yesterday's digest in India.")
+            self.send(user, "Paired. Send /tji for today's digest in India.")
             return
         if user != self.state.get("owner"):
             return
@@ -156,7 +156,7 @@ class Bot:
                 self.state["daily"] = text.endswith(" on")
                 self.save()
             status = "on" if self.state.get("daily") else "off"
-            self.send(user, f"Daily delivery is {status}. At 1 PM IST the bot sends yesterday's TJI. Use /daily on or /daily off.")
+            self.send(user, f"Daily delivery is {status}. At 1 PM IST the bot sends today's TJI. Use /daily on or /daily off.")
         elif text.split()[:1] == ["/tji"]:
             today = datetime.fromtimestamp(msg["date"], IST).date()
             try:
@@ -165,7 +165,7 @@ class Bot:
                 self.send(user, HELP)
                 return
             day = target.isoformat()
-            archived = target < today - timedelta(days=1)
+            archived = target < today
             if archived and not edition_path(self.base, day).exists():
                 self.send(user, f"Reconstructing TJI for {day} IST from dated sources. The original was not saved.")
             elif archived:

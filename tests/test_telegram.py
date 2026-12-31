@@ -36,9 +36,9 @@ class TelegramTests(unittest.TestCase):
         self.update(2, "/tji")
         self.bot = Bot(self.base, self.send)
         self.update(2, "/tji")
-        build.assert_called_once_with("2026-12-31", self.base, telegram=True)
+        build.assert_called_once_with("2027-01-01", self.base, telegram=True)
         self.send.assert_called_with(123, "newsletter")
-        check.assert_called_once_with(self.base, "2026-12-31")
+        check.assert_called_once_with(self.base, "2027-01-01")
 
     @patch("messaging.telegram_bot.record_edition")
     @patch("messaging.telegram_bot.build", side_effect=SystemExit)
@@ -134,7 +134,9 @@ class DateCommandTests(unittest.TestCase):
         for command in ("/tji 25", "/tji 2026-12-25"):
             self.assertEqual(str(requested_day(command, today)), "2026-12-25")
         self.assertEqual(str(requested_day("/tji 31", datetime(2026, 3, 1).date())), "2026-01-31")
-        for value in ("0", "32", "2026-02-29", "2027-01-01", "2027-01-02", "../state"):
+        for cmd in ("/tji", "/tji 1", "/tji 2027-01-01"):
+            self.assertEqual(requested_day(cmd, today), today)
+        for value in ("0", "32", "2026-02-29", "2027-01-02", "../state"):
             with self.assertRaises(ValueError):
                 requested_day("/tji " + value, today)
 

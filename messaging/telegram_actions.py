@@ -104,7 +104,7 @@ def run(base, store, token, verify):
             finally:
                 store.commit()
         due = checked_at.replace(hour=13, minute=0, second=0, microsecond=0)
-        day = (checked_at.date() - timedelta(days=1)).isoformat()
+        day = checked_at.date().isoformat()
         if (not bot.state.get("daily") or day <= bot.state.get("last_scheduled", "")
                 or not due - timedelta(minutes=20) <= checked_at < due):
             break

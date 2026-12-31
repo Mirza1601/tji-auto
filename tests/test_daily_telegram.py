@@ -35,8 +35,8 @@ class DailyEditionTests(unittest.TestCase):
             now = start + timedelta(days=offset)
             self.command(now, 1+2*offset)
             body = self.send.call_args.args[1]
-            self.assertTrue(body.startswith(f"*#TJI {910 + offset}*"))
-            day = (now.date() - timedelta(days=1)).isoformat()
+            self.assertTrue(body.startswith(f"*#TJI {911 + offset}*"))
+            day = now.date().isoformat()
             self.assertEqual(body.count("https://example.org/" + day + "/"), 4)
             for title in ("TECH NEWS", "INTERNSHIP UPDATE", "PLACEMENT UPDATE", "PRO TIP", "UPSKILL"):
                 self.assertEqual(body.count("*" + title + ":*"), 1)
@@ -70,9 +70,9 @@ class DailyEditionTests(unittest.TestCase):
         self.bot.daily_tick(morning)
         self.bot = Bot(self.root, self.send)
         self.bot.daily_tick(morning + timedelta(hours=3))
-        build.assert_called_once_with("2026-12-31", self.root, telegram=True)
+        build.assert_called_once_with("2027-01-01", self.root, telegram=True)
         self.bot.daily_tick(morning + timedelta(days=1, hours=4))
-        self.assertEqual(build.call_args.args[0], "2027-01-01")
+        self.assertEqual(build.call_args.args[0], "2027-01-02")
         self.command(morning, 3, "/daily off")
         self.bot.daily_tick(morning + timedelta(days=2))
         self.assertEqual(build.call_count, 2)
@@ -91,7 +91,7 @@ class DailyEditionTests(unittest.TestCase):
         record.assert_not_called()
         self.bot.daily_tick(morning + timedelta(hours=1))
         self.send.assert_called_once_with(100, "retry succeeded")
-        record.assert_called_once_with(self.root, "2026-12-31")
+        record.assert_called_once_with(self.root, "2027-01-01")
 
     @patch("messaging.telegram_bot.Bot.load_settings")
     @patch("messaging.telegram_bot.record_edition")
@@ -104,5 +104,5 @@ class DailyEditionTests(unittest.TestCase):
         self.bot = Bot(self.root, self.send)
         self.bot.daily_tick(morning + timedelta(hours=1))
         self.assertEqual(build.call_count, 2)
-        self.assertEqual(self.bot.state["last_scheduled"], "2027-01-02")
+        self.assertEqual(self.bot.state["last_scheduled"], "2027-01-03")
         self.assertEqual(record.call_count, 2)

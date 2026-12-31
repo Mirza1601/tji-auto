@@ -18,8 +18,8 @@ class ActionTests(unittest.TestCase):
         self.base = Path(temp.name)
         self.key = Fernet.generate_key()
         self.files = {"state.json": {"owner": 42, "offset": 10, "daily": True},
-                      "data/delivery_history.json": {}, "editions/2026-12-30.json": {},
-                      "2026-12-30.links.json": {}}
+                      "data/delivery_history.json": {}, "editions/2026-12-31.json": {},
+                      "2026-12-31.links.json": {}}
         self.blob = encrypt(self.files, self.key)
         restore(self.blob, self.key, self.base)
 
@@ -60,7 +60,7 @@ class ActionTests(unittest.TestCase):
         clock.now.return_value = datetime(2026, 12, 31, 13, 1, tzinfo=IST)
         import json
         state = self.base / "state.json"
-        state.write_text(json.dumps(dict(self.files["state.json"], last_delivered="2026-12-30")))
+        state.write_text(json.dumps(dict(self.files["state.json"], last_scheduled="2026-12-30")))
         telegram.side_effect = lambda token, method, **kw: [] if method == "getUpdates" else {"message_id": 851}
         run(self.base, Mock(), "test", False)
         self.assertEqual(json.loads(state.read_text())["scheduled_message_id"], 851)
@@ -68,7 +68,7 @@ class ActionTests(unittest.TestCase):
             restore(encrypt(snapshot(self.base), self.key), self.key, Path(tmp))
             run(Path(tmp), Mock(), "test", False)
         self.assertEqual([c.args[1] for c in telegram.call_args_list].count("sendMessage"), 1)
-        build.assert_called_once()
+        build.assert_called_once_with("2026-12-31", self.base, telegram=True)
 
     @patch("messaging.telegram_actions.datetime")
     @patch("messaging.telegram_bot.build", return_value="TJI")
@@ -81,4 +81,4 @@ class ActionTests(unittest.TestCase):
         self.assertEqual([c.args[1] for c in telegram.call_args_list],
                          ["getUpdates", "getUpdates", "sendMessage"])
         self.assertEqual(telegram.call_args_list[1].kwargs["timeout"], 18)
-        build.assert_called_once()
+        build.assert_called_once_with("2026-12-31", self.base, telegram=True)

@@ -96,7 +96,7 @@ def render(day, content, base):
     path = base / (day + ".links.json")
     links = json.loads(path.read_text("utf8")) if path.exists() else {}
     token = os.getenv("TINYURL_API_KEY")
-    sections = [f"*#TJI {number}*"]
+    sections = [f"*#TJI {number}*\n{date.fromisoformat(day):%d %B %Y} IST"]
     for category, heading, label in [
         ("tech_news", "TECH NEWS", "Read more at:"),
         ("internships", "INTERNSHIP UPDATE", "Apply now at:"),
