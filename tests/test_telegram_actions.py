@@ -75,6 +75,27 @@ class ActionTests(unittest.TestCase):
 
     @patch("messaging.telegram_bot.record_edition")
     @patch("messaging.telegram_bot.Bot.load_settings")
+    @patch("messaging.telegram_bot.build", return_value="digest")
+    @patch("messaging.telegram_actions.api")
+    def test_tji_acknowledged_before_scraping(self, telegram, build, settings, record):
+        update = {"update_id": 12, "message": {"chat": {"type": "private", "id": 42},
+                  "from": {"id": 42}, "text": "/tji",
+                  "date": datetime(2027, 1, 1, 14, tzinfo=IST).timestamp()}}
+        telegram.side_effect = [[update], {}, {}]
+        events = Mock()
+        events.attach_mock(telegram, "telegram")
+        events.attach_mock(build, "build")
+        run(self.base, Mock(), "test", False)
+        self.assertEqual([c[0] for c in events.mock_calls], ["telegram", "telegram", "build", "telegram"])
+        ack = telegram.call_args_list[1]
+        self.assertEqual(ack.args[1], "sendMessage")
+        self.assertEqual(ack.kwargs["chat_id"], 42)
+        self.assertIn("Request received", ack.kwargs["text"])
+        self.assertIn("2027-01-01 IST", ack.kwargs["text"])
+        self.assertEqual(telegram.call_args.kwargs["text"], "digest")
+
+    @patch("messaging.telegram_bot.record_edition")
+    @patch("messaging.telegram_bot.Bot.load_settings")
     @patch("messaging.telegram_bot.build", return_value="new digest")
     @patch("messaging.telegram_actions.api")
     def test_plain_text_authorized_private_message_only_once(self, telegram, build, settings, record):

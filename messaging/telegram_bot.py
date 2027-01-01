@@ -136,7 +136,8 @@ class Bot:
         elif archived:
             self.send(user, f"Loading the saved selection for {day} IST. Listings may have closed.")
         else:
-            self.send(user, f"Preparing TJI for {day} IST. This can take several minutes.")
+            self.send(user, f"✅ Request received. I’m gathering fresh content for TJI {day} IST now. "
+                            "I’ll post the digest here when it’s ready.")
         self.load_settings()
         try:
             if archived:
@@ -153,7 +154,7 @@ class Bot:
             return
         except Exception as exc:
             print("Digest failed:", type(exc).__name__)
-            self.send(user, "Digest generation failed. Check the local worker.")
+            self.send(user, f"I couldn’t finish TJI for {day} IST. Please retry /tji {day} later.")
             return
         self.deliver(day, body)
 
