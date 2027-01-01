@@ -1,5 +1,6 @@
 """One Telegram check per GitHub Actions run. Only encrypted state leaves the runner."""
 import base64
+from datetime import datetime
 import json
 import os
 from pathlib import Path
@@ -11,6 +12,7 @@ from cryptography.fernet import Fernet
 import requests
 
 from messaging.telegram_bot import Bot, api
+from processors.dates import IST
 
 BRANCH = "tji-state"
 FILE = "telegram.enc"
@@ -70,6 +72,25 @@ class Store:
         self.files = files
 
 
+def collapse_retries(updates, owner):
+    """Keep the last consecutive /tji retry so its offset covers the whole group."""
+    batch = []
+    previous = None
+    for update in updates:
+        msg = update.get("message", {})
+        chat = msg.get("chat", {})
+        day = None
+        if (msg.get("text", "").strip() == "/tji" and chat.get("type") == "private"
+                and chat.get("id") == owner and msg.get("from", {}).get("id") == owner):
+            day = datetime.fromtimestamp(msg["date"], IST).date()
+        if day and day == previous:
+            batch[-1] = update
+        else:
+            batch.append(update)
+        previous = day
+    return batch
+
+
 def run(base, store, token, verify):
     def send(user, text):
         return api(token, "sendMessage", chat_id=user, text=text,
@@ -87,7 +108,7 @@ def run(base, store, token, verify):
     # No inbound update means no scraping and no outgoing message.
     updates = api(token, "getUpdates", offset=bot.state["offset"],
                   timeout=0, allowed_updates=["message"], limit=20)
-    for update in updates:
+    for update in collapse_retries(updates, bot.state["owner"]):
         bot.handle(update)
         store.commit()
     print("Telegram check completed.")

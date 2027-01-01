@@ -81,7 +81,8 @@ class ActionTests(unittest.TestCase):
         update = {"update_id": 12, "message": {"chat": {"type": "private", "id": 42},
                   "from": {"id": 42}, "text": "/tji",
                   "date": datetime(2027, 1, 1, 14, tzinfo=IST).timestamp()}}
-        telegram.side_effect = [[update], {}, {}]
+        retries = [dict(update, update_id=i) for i in (10, 11, 12)]
+        telegram.side_effect = [retries, {}, {}]
         events = Mock()
         events.attach_mock(telegram, "telegram")
         events.attach_mock(build, "build")
@@ -93,6 +94,17 @@ class ActionTests(unittest.TestCase):
         self.assertIn("Request received", ack.kwargs["text"])
         self.assertIn("2027-01-01 IST", ack.kwargs["text"])
         self.assertEqual(telegram.call_args.kwargs["text"], "digest")
+        self.assertEqual(snapshot(self.base)["state.json"]["offset"], 13)
+
+    def test_preserve_distinct_requests_in_backlog(self):
+        from messaging.telegram_actions import collapse_retries
+        def request(day, text="/tji", user=42):
+            return {"message": {"chat": {"type": "private", "id": user},
+                    "from": {"id": user}, "text": text,
+                    "date": datetime(2027, 1, day, tzinfo=IST).timestamp()}}
+        batch = [request(1), request(2), request(2, "/saved"), request(2),
+                 request(2, user=99), request(2), request(2, "/tji 25")]
+        self.assertEqual(collapse_retries(batch, 42), batch)
 
     @patch("messaging.telegram_bot.record_edition")
     @patch("messaging.telegram_bot.Bot.load_settings")
