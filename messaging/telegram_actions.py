@@ -1,5 +1,6 @@
 """One Telegram check per GitHub Actions run. Only encrypted state leaves the runner."""
 import base64
+import hashlib
 from datetime import datetime
 import json
 import os
@@ -9,6 +10,7 @@ from tempfile import TemporaryDirectory
 import zlib
 
 from cryptography.fernet import Fernet
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 import requests
 
 from messaging.telegram_bot import Bot, api
@@ -91,15 +93,30 @@ def collapse_retries(updates, owner):
     return batch
 
 
+def decode_request(token, envelope, owner):
+    raw = base64.b64decode(envelope, validate=True)
+    key = hashlib.sha256(("tji-dispatch-v1:" + token).encode()).digest()
+    uid, timestamp, command = json.loads(AESGCM(key).decrypt(raw[:12], raw[12:], None))
+    return {"update_id": uid, "message": {"date": timestamp, "text": command,
+            "chat": {"type": "private", "id": owner}, "from": {"id": owner}}}
+
+
 def run(base, store, token, verify):
     def send(user, text):
         return api(token, "sendMessage", chat_id=user, text=text,
             link_preview_options={"is_disabled": True})
 
     bot = Bot(base, send)
+    envelope = os.environ.pop("TJI_ENVELOPE", "")
+    if envelope:
+        update = decode_request(token, envelope, bot.state["owner"])
+        bot.handle(update, acknowledged=True)
+        store.commit()
+        return
     if verify:
-        if not api(token, "getMe").get("is_bot") or api(token, "getWebhookInfo").get("url"):
-            raise RuntimeError("Expected a Telegram bot without a webhook")
+        if not api(token, "getMe").get("is_bot"):
+            raise RuntimeError("Expected a Telegram bot")
+        api(token, "getWebhookInfo")
         if not os.getenv("TINYURL_API_KEY"):
             raise RuntimeError("Check shortener credentials")
         print("Verified Telegram access and encrypted storage. No messages sent.")

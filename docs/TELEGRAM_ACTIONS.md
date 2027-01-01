@@ -1,5 +1,13 @@
 # Telegram delivery on GitHub Actions
 
+## Cloudflare webhook mode
+
+Telegram posts to the Worker's /telegram endpoint. The Worker checks the Telegram secret and paired private chat, encrypts the command, message time and update ID, and requests a GitHub Actions run. It acknowledges GitHub acceptance immediately. Runner availability still affects delivery. Keep the dispatch token limited to Actions read/write for this repository and replace it before expiry.
+
+Deploy cloudflare/wrangler.jsonc with Worker secrets BOT_TOKEN, OWNER_ID, HOOK_SECRET and DISPATCH_PAT. Set TJI_WEBHOOK_ENABLED to true and TJI_CLOUD_ENABLED to false before registering the webhook with the same secret and max_connections set to one. Preserve pending updates. To return to polling, delete the webhook without dropping pending messages, disable TJI_WEBHOOK_ENABLED and enable TJI_CLOUD_ENABLED. A blank manual run only verifies credentials.
+
+## Scheduled polling mode
+
 The bot acknowledges /tji when the scheduled worker reads it, before scraping. Consecutive /tji retries from the paired chat in one poll for the same IST day count as one request. A later poll starts a new request.
 
 GitHub Actions checks Telegram for incoming messages on a five-minute cron schedule. GitHub may delay or skip checks, sometimes for hours. The bot only scrapes and replies to requests from the paired private chat. There is no automatic afternoon delivery. Manual workflow runs are read-only checks.

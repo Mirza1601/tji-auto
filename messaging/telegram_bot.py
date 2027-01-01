@@ -89,7 +89,7 @@ class Bot:
         self.send(self.state["owner"], body)
         record_edition(self.base, day)
 
-    def handle(self, update):
+    def handle(self, update, *, acknowledged=False):
         if update["update_id"] < self.state["offset"]:
             return
         self.state["offset"] = update["update_id"] + 1
@@ -135,7 +135,7 @@ class Bot:
             self.send(user, f"Reconstructing TJI for {day} IST from dated sources. The original was not saved.")
         elif archived:
             self.send(user, f"Loading the saved selection for {day} IST. Listings may have closed.")
-        else:
+        elif not acknowledged:
             self.send(user, f"✅ Request received. I’m gathering fresh content for TJI {day} IST now. "
                             "I’ll post the digest here when it’s ready.")
         self.load_settings()
