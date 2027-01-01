@@ -12,6 +12,29 @@ from processors.dates import IST
 
 
 class ActionTests(unittest.TestCase):
+    @patch("messaging.telegram_bot.record_edition")
+    @patch("messaging.telegram_bot.Bot.load_settings")
+    @patch("messaging.telegram_bot.build", return_value="digest")
+    @patch("messaging.telegram_actions.api")
+    def test_worker_request_does_not_poll_or_ack_twice(self, telegram, build, settings, record):
+        import hashlib
+        import os
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        from cryptography.exceptions import InvalidTag
+        iv = os.urandom(12)
+        cipher = AESGCM(hashlib.sha256(b"tji-dispatch-v1:test").digest())
+        raw = iv + cipher.encrypt(iv, b'[10,1798786800,"/tji"]', None)
+        for token in ("wrong", "test", "test"):
+            with patch.dict(os.environ, TJI_ENVELOPE=base64.b64encode(raw).decode()):
+                if token == "wrong":
+                    with self.assertRaises(InvalidTag):
+                        run(self.base, Mock(), token, True)
+                else:
+                    run(self.base, Mock(), token, True)
+        build.assert_called_once()
+        telegram.assert_called_once_with("test", "sendMessage", chat_id=42, text="digest",
+                                         link_preview_options={"is_disabled": True})
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
