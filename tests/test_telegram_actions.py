@@ -107,3 +107,28 @@ class ActionTests(unittest.TestCase):
                             TELEGRAM_BOT_TOKEN="test", TJI_STATE_KEY="test"):
                 main()
                 self.assertEqual(worker.call_args.args[-1], event != "schedule")
+
+    @patch("messaging.telegram_actions.datetime")
+    @patch("messaging.telegram_bot.build", return_value="TJI 912")
+    @patch("messaging.telegram_bot.Bot.load_settings")
+    @patch("messaging.telegram_actions.api", return_value=[])
+    def test_single_0840_start_covers_noon_gap(self, telegram, settings, build, clock):
+        from datetime import timedelta
+        start = datetime(2027, 1, 1, 8, 40, 17, tzinfo=IST)
+        due = start.replace(hour=13, minute=0, second=0)
+        now = [start]
+        clock.now.side_effect = lambda tz: now[0]
+        sent = []
+
+        def poll(token, method, **payload):
+            if method == "getUpdates":
+                now[0] += timedelta(seconds=payload["timeout"])
+                return []
+            sent.append((now[0], payload["text"]))
+            return {"message_id": 912}
+
+        telegram.side_effect = poll
+        run(self.base, Mock(), "test", False)
+        self.assertEqual(sent, [(due, "TJI 912")])
+        self.assertEqual(build.call_count, 2)
+        build.assert_called_with("2027-01-01", self.base, telegram=True)

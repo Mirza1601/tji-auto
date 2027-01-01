@@ -87,7 +87,7 @@ def run(base, store, token, verify):
         print("Verified Telegram access, daily settings and encrypted storage. No messages sent.")
         return
 
-    # A scheduled runner can wait through preparation and the first retry.
+    # A morning runner may be the last scheduled start before the deadline.
     # Long polling lets the owner pause delivery or request an issue while waiting.
     timeout = 0
     while True:
@@ -113,7 +113,7 @@ def run(base, store, token, verify):
         day = checked_at.date().isoformat()
         if not bot.state.get("daily") or day <= bot.state.get("last_scheduled", ""):
             break
-        if checked_at < due - timedelta(minutes=50):
+        if checked_at < due - timedelta(hours=5):
             break
         if checked_at >= due:
             retry_at = datetime.fromtimestamp(bot.state["retry_at"], IST)
