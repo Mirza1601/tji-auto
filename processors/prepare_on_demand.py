@@ -68,7 +68,7 @@ def build(day, base=ROOT / ".ondemand", telegram=False):
                         if usable(kind, entry, history):
                             return entry
 
-        return generate(day, base, fallback)
+        return generate(day, base, fallback, refresh=True)
 
     for script, name in SOURCES.items():
         try:

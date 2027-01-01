@@ -52,51 +52,6 @@ class ActionTests(unittest.TestCase):
         self.assertEqual([c.args[1] for c in telegram.call_args_list], ["getMe", "getWebhookInfo"])
         store.commit.assert_not_called()
 
-    @patch("messaging.telegram_actions.datetime")
-    @patch("messaging.telegram_bot.build", return_value="TJI")
-    @patch("messaging.telegram_bot.Bot.load_settings")
-    @patch("messaging.telegram_actions.api", return_value=[])
-    def test_duplicate_trigger_uses_saved_marker(self, telegram, settings, build, clock):
-        clock.now.return_value = datetime(2026, 12, 31, 13, 1, tzinfo=IST)
-        import json
-        state = self.base / "state.json"
-        state.write_text(json.dumps(dict(self.files["state.json"], last_scheduled="2026-12-30")))
-        telegram.side_effect = lambda token, method, **kw: [] if method == "getUpdates" else {"message_id": 851}
-        run(self.base, Mock(), "test", False)
-        self.assertEqual(json.loads(state.read_text())["scheduled_message_id"], 851)
-        with tempfile.TemporaryDirectory() as tmp:
-            restore(encrypt(snapshot(self.base), self.key), self.key, Path(tmp))
-            run(Path(tmp), Mock(), "test", False)
-        self.assertEqual([c.args[1] for c in telegram.call_args_list].count("sendMessage"), 1)
-        build.assert_called_once_with("2026-12-31", self.base, telegram=True)
-
-    @patch("messaging.telegram_actions.datetime")
-    @patch("messaging.telegram_bot.build", return_value="TJI")
-    @patch("messaging.telegram_bot.Bot.load_settings")
-    @patch("messaging.telegram_actions.api", return_value=[])
-    def test_early_worker_delivers_without_second_trigger(self, telegram, settings, build, clock):
-        before = datetime(2026, 12, 31, 12, 59, 42, tzinfo=IST)
-        clock.now.side_effect = [before, before, datetime(2026, 12, 31, 13, tzinfo=IST)]
-        run(self.base, Mock(), "test", False)
-        self.assertEqual([c.args[1] for c in telegram.call_args_list],
-                         ["getUpdates", "getUpdates", "sendMessage"])
-        self.assertEqual(telegram.call_args_list[1].kwargs["timeout"], 18)
-        build.assert_called_once_with("2026-12-31", self.base, telegram=True)
-
-    @patch("messaging.telegram_actions.datetime")
-    @patch("messaging.telegram_bot.build", side_effect=[SystemExit(), "TJI"])
-    @patch("messaging.telegram_bot.Bot.load_settings")
-    @patch("messaging.telegram_actions.api", return_value=[])
-    def test_scheduled_worker_recovers_without_second_event(self, telegram, settings, build, clock):
-        clock.fromtimestamp.side_effect = datetime.fromtimestamp
-        early = datetime(2026, 12, 31, 12, 10, tzinfo=IST)
-        due = datetime(2026, 12, 31, 13, 0, 7, tzinfo=IST)
-        retry = datetime(2026, 12, 31, 13, 20, 8, tzinfo=IST)
-        clock.now.side_effect = [early, early, due, due, retry]
-        run(self.base, Mock(), "test", False)
-        self.assertEqual(build.call_count, 2)
-        self.assertEqual([c.args[1] for c in telegram.call_args_list].count("sendMessage"), 1)
-
     @patch("messaging.telegram_actions.run")
     @patch("messaging.telegram_actions.Store")
     def test_only_schedule_can_deliver(self, store, worker):
@@ -108,27 +63,27 @@ class ActionTests(unittest.TestCase):
                 main()
                 self.assertEqual(worker.call_args.args[-1], event != "schedule")
 
-    @patch("messaging.telegram_actions.datetime")
-    @patch("messaging.telegram_bot.build", return_value="TJI 912")
-    @patch("messaging.telegram_bot.Bot.load_settings")
     @patch("messaging.telegram_actions.api", return_value=[])
-    def test_single_0840_start_covers_noon_gap(self, telegram, settings, build, clock):
-        from datetime import timedelta
-        start = datetime(2027, 1, 1, 8, 40, 17, tzinfo=IST)
-        due = start.replace(hour=13, minute=0, second=0)
-        now = [start]
-        clock.now.side_effect = lambda tz: now[0]
-        sent = []
+    @patch("messaging.telegram_bot.build")
+    def test_idle_poll_does_not_scrape_or_deliver_even_with_old_daily_flag(self, build, telegram):
+        store = Mock()
+        run(self.base, store, "test", False)
+        build.assert_not_called()
+        telegram.assert_called_once_with("test", "getUpdates", offset=10,
+                                         timeout=0, allowed_updates=["message"], limit=20)
+        store.commit.assert_not_called()
 
-        def poll(token, method, **payload):
-            if method == "getUpdates":
-                now[0] += timedelta(seconds=payload["timeout"])
-                return []
-            sent.append((now[0], payload["text"]))
-            return {"message_id": 912}
-
-        telegram.side_effect = poll
-        run(self.base, Mock(), "test", False)
-        self.assertEqual(sent, [(due, "TJI 912")])
-        self.assertEqual(build.call_count, 2)
-        build.assert_called_with("2027-01-01", self.base, telegram=True)
+    @patch("messaging.telegram_bot.record_edition")
+    @patch("messaging.telegram_bot.Bot.load_settings")
+    @patch("messaging.telegram_bot.build", return_value="new digest")
+    @patch("messaging.telegram_actions.api")
+    def test_plain_text_authorized_private_message_only_once(self, telegram, build, settings, record):
+        update = dict(update_id=12, message=dict(chat=dict(type="private", id=42),
+            text="hello", date=datetime(2027, 1, 1, 14, tzinfo=IST).timestamp(), **{"from":{"id":42}}))
+        telegram.side_effect = lambda token, method, **kw: [update] if method=="getUpdates" else {}
+        for _ in range(2):
+            run(self.base, Mock(), "test", False)
+        build.assert_called_once_with("2027-01-01", self.base, telegram=True)
+        replies = [c.kwargs["text"] for c in telegram.call_args_list if c.args[1]=="sendMessage"]
+        self.assertEqual(len(replies), 2)
+        self.assertEqual(replies[-1], "new digest")

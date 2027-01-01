@@ -1,4 +1,4 @@
-**Daily Telegram delivery** ? [GitHub Actions setup and operation](docs/TELEGRAM_ACTIONS.md). The local worker is an alternative. Run only one poller.
+**Telegram on demand** [GitHub Actions setup](docs/TELEGRAM_ACTIONS.md). Send any text to request a fresh edition.
 
 # TJI Automation Project
 

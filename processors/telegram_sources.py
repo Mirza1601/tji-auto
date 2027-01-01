@@ -97,14 +97,14 @@ def edition_path(base, day):
     return base / "editions" / (day + ".json")
 
 
-def generate(day, base, fallback):
+def generate(day, base, fallback, *, refresh=False):
     path = edition_path(base, day)
     path.parent.mkdir(parents=True, exist_ok=True)
     history_path = base / "data/delivery_history.json"
     cutoff = (date.fromisoformat(day) - timedelta(days=30)).isoformat()
     history = json.loads(history_path.read_text("utf8")) if history_path.exists() else {}
     history = {k for k, when in history.items() if when > cutoff}
-    existing = json.loads(path.read_text("utf8")) if path.exists() else {}
+    existing = json.loads(path.read_text("utf8")) if path.exists() and not refresh else {}
     content = {k:existing[k] for k in ALIASES if usable(k, existing.get(k), set())}
     missing = [k for k in ALIASES if k not in content]
     if missing:

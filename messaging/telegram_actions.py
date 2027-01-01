@@ -1,19 +1,16 @@
 """One Telegram check per GitHub Actions run. Only encrypted state leaves the runner."""
 import base64
-from datetime import datetime, timedelta
 import json
 import os
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
 import zlib
-import time
 
 from cryptography.fernet import Fernet
 import requests
 
 from messaging.telegram_bot import Bot, api
-from processors.dates import IST
 
 BRANCH = "tji-state"
 FILE = "telegram.enc"
@@ -82,50 +79,17 @@ def run(base, store, token, verify):
     if verify:
         if not api(token, "getMe").get("is_bot") or api(token, "getWebhookInfo").get("url"):
             raise RuntimeError("Expected a Telegram bot without a webhook")
-        if not bot.state.get("daily") or not os.getenv("TINYURL_API_KEY"):
-            raise RuntimeError("Check daily settings and credentials")
-        print("Verified Telegram access, daily settings and encrypted storage. No messages sent.")
+        if not os.getenv("TINYURL_API_KEY"):
+            raise RuntimeError("Check shortener credentials")
+        print("Verified Telegram access and encrypted storage. No messages sent.")
         return
 
-    # A morning runner may be the last scheduled start before the deadline.
-    # Long polling lets the owner pause delivery or request an issue while waiting.
-    timeout = 0
-    while True:
-        try:
-            try:
-                updates = api(token, "getUpdates", offset=bot.state["offset"],
-                              timeout=timeout, allowed_updates=["message"], limit=20)
-            except RuntimeError:
-                # A polling outage should not suppress a due delivery.
-                print("Telegram polling unavailable. Retrying automatically.", flush=True)
-                time.sleep(5)
-                updates = []
-            for update in updates:
-                bot.handle(update)
-                store.commit()
-        finally:
-            try:
-                checked_at = datetime.now(IST)
-                result = bot.daily_tick(checked_at)
-            finally:
-                store.commit()
-        due = checked_at.replace(hour=13, minute=0, second=0, microsecond=0)
-        day = checked_at.date().isoformat()
-        if not bot.state.get("daily") or day <= bot.state.get("last_scheduled", ""):
-            break
-        if checked_at < due - timedelta(hours=5):
-            break
-        if checked_at >= due:
-            retry_at = datetime.fromtimestamp(bot.state["retry_at"], IST)
-            if retry_at > due + timedelta(minutes=30):
-                if result is False:
-                    raise RuntimeError("Delivery failed. Scheduled checks will retry.")
-                break
-            deadline = retry_at
-        else:
-            deadline = due
-        remaining = (deadline - datetime.now(IST)).total_seconds()
-        timeout = min(30, max(0, int(remaining + 0.99)))
+    # No inbound update means no scraping and no outgoing message.
+    updates = api(token, "getUpdates", offset=bot.state["offset"],
+                  timeout=0, allowed_updates=["message"], limit=20)
+    for update in updates:
+        bot.handle(update)
+        store.commit()
     print("Telegram check completed.")
 
 
